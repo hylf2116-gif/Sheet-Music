@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { cleanScan, cleanScoreOn } from '../lib/cleanScan';
 import type { SymbolId } from './symbols';
 import { SymbolShape, makeSymbolAnnotation, isSymbolId } from './SymbolPalette';
 import { useT } from '../lib/i18n';
@@ -314,6 +315,16 @@ export default function PDFViewer({
   // Tell the toolbar what is selected (text style buttons then restyle that text).
   const onSelectionChangeRef = useRef(onSelectionChange);
   onSelectionChangeRef.current = onSelectionChange;
+  // Clean score look (see lib/cleanScan.ts); re-render pages when it is switched.
+  const [clean, setClean] = useState(true);
+  const [cleanTick, setCleanTick] = useState(0);
+  useEffect(() => {
+    const sync = () => { setClean(cleanScoreOn()); setCleanTick(n => n + 1); canvasRefs.current.forEach(c => { if (c) c.dataset.src = ''; }); };
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read the saved choice after mount
+    setClean(cleanScoreOn());
+    window.addEventListener('unino-clean-score', sync);
+    return () => window.removeEventListener('unino-clean-score', sync);
+  }, []);
   const selectedAnn = selected ? annotations.find(a => a.id === selected) ?? null : null;
   useEffect(() => { onSelectionChangeRef.current?.(selectedAnn); }, [selectedAnn]);
 
@@ -583,13 +594,14 @@ export default function PDFViewer({
           c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
           await pg.render({ canvas: c, canvasContext: c.getContext('2d')!, viewport: vp }).promise;
           if (hiRenderRef.current !== session) return;
+          if (cleanScoreOn()) cleanScan(c);
           next[i] = c;
         } catch {}
       }
       if (hiRenderRef.current === session) setHiCanvases(next);
     }, 350);
     return () => clearTimeout(timer);
-  }, [zoom, currentPage, availW, pageMetas]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [zoom, currentPage, availW, pageMetas, cleanTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Load PDF metadata ─────────────────────────────────────────────────
   useEffect(() => {
@@ -636,6 +648,7 @@ export default function PDFViewer({
         const c = document.createElement('canvas');
         c.width = vp.width; c.height = vp.height;
         await pg.render({ canvasContext: c.getContext('2d')!, viewport: vp }).promise;
+        if (cleanScoreOn()) cleanScan(c);
         if (renderSessionRef.current === session) {
           setPageCanvases(prev => { const n = [...prev]; n[idx] = c; return n; });
         }
@@ -655,7 +668,7 @@ export default function PDFViewer({
     }
     if (pageMetas.length > eager) renderRemainder();
     return () => { renderSessionRef.current++; };
-  }, [pageMetas]);
+  }, [pageMetas, cleanTick]);
 
   // ── Draw offscreen canvas to DOM canvas ───────────────────────────────
   useEffect(() => {
@@ -667,7 +680,9 @@ export default function PDFViewer({
       if (dom.width === off.width && dom.height === off.height && dom.dataset.src === (hiCanvases[i] ? 'hi' : 'base')) return;
       dom.width = off.width; dom.height = off.height;
       dom.dataset.src = hiCanvases[i] ? 'hi' : 'base';
-      dom.getContext('2d')?.drawImage(off, 0, 0);
+      const dc = dom.getContext('2d');
+      dc?.clearRect(0, 0, dom.width, dom.height);
+      dc?.drawImage(off, 0, 0);
     });
   }, [pageCanvases, hiCanvases]);
 
@@ -1470,8 +1485,8 @@ export default function PDFViewer({
             className="flex flex-col items-center gap-2"
             style={{ width: `calc(min(${meta.width}px, var(--avail, 100%)) * var(--z, 1))` }}
           >
-            <div className="text-gray-400 text-xs font-medium">{t('Page {n}', { n: pageIndex + 1 })}</div>
-            <div className="relative bg-white rounded-xl overflow-hidden ring-1 ring-black/[0.06] shadow-[0_8px_30px_rgba(0,0,0,0.10)] w-full">
+            <div className="text-[10px] font-medium tracking-[0.14em] uppercase tabular-nums" style={{ color: 'var(--t4)' }}>{pageIndex + 1}</div>
+            <div className={`score-paper relative overflow-hidden w-full ${clean ? 'is-clean' : 'bg-white'}`}>
               <div style={{ paddingBottom: `${(meta.height / meta.width) * 100}%` }} />
 
               {!pageCanvases[pageIndex] && (
@@ -1485,7 +1500,7 @@ export default function PDFViewer({
 
               <canvas
                 ref={el => { canvasRefs.current[pageIndex] = el; }}
-                className="absolute inset-0 w-full h-full"
+                className={`absolute inset-0 w-full h-full ${clean ? 'score-ink' : ''}`}
                 style={{ display: pageCanvases[pageIndex] ? 'block' : 'none' }}
               />
 

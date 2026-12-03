@@ -34,6 +34,9 @@ export interface ToolbarProps {
   onPickSymbol: (id: SymbolId) => void;
   recentSymbols: SymbolId[];
   symbolSize: SymbolSize;
+  // Host: give every symbol already on the score the current size
+  onResizeAllSymbols?: () => void;
+  onSummary?: () => void;
   setSymbolSize: (s: SymbolSize) => void;
   isHost: boolean;
   participantCount: number;
@@ -150,6 +153,7 @@ const ICONS: Record<string, React.ReactNode> = {
   layoutL:   (<><rect x="3" y="3" width="6" height="18" rx="1.5" /><rect x="12" y="3" width="9" height="18" rx="1.5" /></>),
   layoutR:   (<><rect x="15" y="3" width="6" height="18" rx="1.5" /><rect x="3" y="3" width="9" height="18" rx="1.5" /></>),
   gear:      (<><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></>),
+  summary:   (<><rect x="5" y="3.5" width="14" height="17" rx="2.5" /><path d="M9 8.5h6M9 12h6M9 15.5h3.5" /></>),
   download:  (<><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></>),
   chat:         <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />,
   pages:        (<><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></>),
@@ -476,6 +480,12 @@ export default function Toolbar(p: ToolbarProps) {
             {s}
           </button>
         ))}
+        {p.onResizeAllSymbols && (
+          <button onClick={p.onResizeAllSymbols} title={t('Make every symbol on the score this size')}
+            className="h-7 px-2 rounded-lg text-xs font-medium text-gray-600 hover:bg-black/[0.05] whitespace-nowrap">
+            {t('Apply to all')}
+          </button>
+        )}
         {symbolPaletteAt && (
           <SymbolPopover left={symbolPaletteAt.left} top={symbolPaletteAt.top}
             recent={p.recentSymbols} active={p.activeSymbol}
@@ -1094,6 +1104,13 @@ export default function Toolbar(p: ToolbarProps) {
               <Icon name="metronome" size={15} />
               <span className="text-xs font-medium">{t('Metronome')}</span>
             </button>
+            {p.onSummary && (
+              <button onClick={p.onSummary}
+                className="flex items-center gap-2.5 w-full px-2 py-2 rounded-xl text-sm text-gray-500 hover:bg-black/[0.04] hover:text-gray-800 transition-colors">
+                <Icon name="summary" size={15} />
+                <span className="text-xs font-medium">{t('Lesson summary')}</span>
+              </button>
+            )}
             <button onClick={p.onExportPDF}
               className="flex items-center gap-2.5 w-full px-2 py-2 rounded-xl text-sm text-gray-500 hover:bg-black/[0.04] hover:text-gray-800 transition-colors">
               <Icon name="download" size={15} />

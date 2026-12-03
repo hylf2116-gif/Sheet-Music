@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, useEffect, useRef, useMemo } from 'react';
+import Glyph from './Glyph';
+import { SYMBOL_DEFS } from './symbols';
 import { applyAccent, savedAccent } from '../lib/accent';
 import { io } from 'socket.io-client';
 import type { User } from '@supabase/supabase-js';
@@ -20,6 +22,7 @@ import { upsertSession, fetchRecentSessions, deleteSession, type RecentSession }
 import { fetchMyRooms, hasHostToken, deleteRoomForEveryone, loadPinned, savePinned, type LibraryRoom } from '../lib/library';
 import ScoreLibrary from './ScoreLibrary';
 import TechniqueLibrary from './TechniqueLibrary';
+import LessonSummary from './LessonSummary';
 import RowMenu from './RowMenu';
 import ArrangePages from './ArrangePages';
 import AccountPanel, { type PanelTab, type Theme } from './AccountPanel';
@@ -107,6 +110,7 @@ const FC_ICONS: Record<string, React.ReactNode> = {
   metronome:    (<><path d="M12 22V8" /><path d="M5 22h14" /><path d="M9 8h6" /><path d="M12 4v4" /><path d="M8.5 15.5 12 8l3.5 7.5" /></>),
   bookmark:     <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />,
   bookmarkFill: <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" fill="currentColor" />,
+  summary:      (<><rect x="5" y="3.5" width="14" height="17" rx="2.5" /><path d="M9 8.5h6M9 12h6M9 15.5h3.5" /></>),
   download:     (<><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></>),
   tuner:        (<><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></>),
   pitchlive:    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />,
@@ -124,6 +128,7 @@ interface FloatingClusterProps {
   layersOpen: boolean; hasHiddenLayers: boolean; onToggleLayers: () => void;
   omrOpen: boolean; omrRunning: boolean; onToggleOmr: () => void;
   onExportPDF: () => void;
+  onSummary: () => void;
   rightOffset: number;
   // Host only: rearrange pages / play order
   onArrange?: () => void;
@@ -197,6 +202,7 @@ function FloatingCluster(p: FloatingClusterProps & { compact?: boolean }) {
       <FBtn icon="measures"  active={p.omrOpen}             onClick={p.onToggleOmr}          title={t('Measures (bar numbers, highlight, jump)')} dot={p.omrRunning} />
       <div className="cp-sep" style={{ height: 1, width: 24, margin: '4px auto' }} />
       {p.onArrange && <FBtn icon="arrange" active={false} onClick={p.onArrange} title={t('Arrange pages & play order')} dot={p.playOrderOn} />}
+      <FBtn icon="summary"   active={false}                 onClick={p.onSummary}            title={t('Lesson summary')} />
       <FBtn icon="download"  active={false}                 onClick={p.onExportPDF}          title={t('Export PDF')} />
       {p.compact && <FBtn icon="more" active onClick={() => setOpen(false)} title={t('Close')} />}
     </div>
@@ -361,6 +367,8 @@ export default function Home() {
   // My Scores: rooms this person hosts (from this browser's host tokens and their account).
   const [myRooms, setMyRooms] = useState<LibraryRoom[]>([]);
   const [showTechniques, setShowTechniques] = useState(false);
+  const [techFocus, setTechFocus] = useState<string | null>(null); // open the technique library on this technique
+  const [showSummary, setShowSummary] = useState(false);
   const [showLibrary, setShowLibrary] = useState(false);
   const [libraryStudent, setLibraryStudent] = useState<string | undefined>(undefined);
   function openLibrary(student?: string) { setLibraryStudent(student); setShowLibrary(true); }
@@ -1996,8 +2004,9 @@ export default function Home() {
 
         {showTechniques && (
           <TechniqueLibrary
-            onClose={() => setShowTechniques(false)}
-            onOpenAt={(rid, pg) => { setShowTechniques(false); setShowLibrary(false); joinRoom(rid, pg); }}
+            initialTech={techFocus}
+            onClose={() => { setShowTechniques(false); setTechFocus(null); }}
+            onOpenAt={(rid, pg) => { setShowTechniques(false); setTechFocus(null); setShowLibrary(false); if (rid === roomId) handlePageChange(pg); else joinRoom(rid, pg); }}
           />
         )}
 
@@ -2034,6 +2043,22 @@ export default function Home() {
     void page;
     const base = staff ?? DEFAULT_SYMBOL_EM;
     return base * SYMBOL_SIZE_FACTOR[symbolSize];
+  }
+  // Give every symbol on the score the current S/M/L size (keeps each one centred where it is). One undo step.
+  function resizeAllSymbols() {
+    const syms = annotations.filter(a => a.type === 'symbol' && isSymbolId(a.symbolId));
+    if (!syms.length) return;
+    beginHistoryBatch();
+    for (const a of syms) {
+      // The page's height/width, read back from how the symbol was made (w = bw/bh × h × aspect).
+      const d = SYMBOL_DEFS[a.symbolId as SymbolId];
+      const meta = d && a.h > 0 ? (a.w * d.bh) / (d.bw * a.h) : 1.3;
+      const fresh = makeSymbolAnnotation(a.symbolId, a.page ?? 0, a.x + a.w / 2, a.y + a.h / 2, symbolEmForPage(a.page ?? 0), meta, a.color);
+      const changes = { x: fresh.x, y: fresh.y, w: fresh.w, h: fresh.h };
+      if (Math.abs(changes.w - a.w) > 1e-4 || Math.abs(changes.h - a.h) > 1e-4) handleAnnotationUpdate(a.id, changes, true, a);
+    }
+    endHistoryBatch();
+    addToast(t('All symbols are now size {s}', { s: symbolSize }));
   }
   function exitSymbolTool() { setActiveTool('select'); }
   const toolbarProps = {
@@ -2096,6 +2121,8 @@ export default function Home() {
     onPageChange: (page: number) => (playOrder ? stepPage(page > currentPage ? 1 : -1) : handlePageChange(page)),
     onToggleMetronome: () => setMetronomePanelOpen(o => !o),
     onExportPDF: handleExportPDF,
+    onSummary: () => setShowSummary(true),
+    onResizeAllSymbols: isHost ? resizeAllSymbols : undefined,
     chatOpen,
     chatUnread,
     onToggleChat: handleToggleChat,
@@ -2217,6 +2244,7 @@ export default function Home() {
         omrRunning={omrState?.status === 'running'}
         onToggleOmr={() => setOmrOpen(o => !o)}
         onExportPDF={handleExportPDF}
+        onSummary={() => setShowSummary(true)}
         compact={isPhone}
         onArrange={isHost ? () => setArrangeOpen(true) : undefined}
         playOrderOn={!!playOrder}
@@ -2441,6 +2469,25 @@ export default function Home() {
       )}
 
       {/* Symbol menu (right-click / long-press on the score) */}
+      {showSummary && (
+        <LessonSummary
+          annotations={annotations}
+          omrPages={omrState?.pages}
+          scoreName={scoreName}
+          onClose={() => setShowSummary(false)}
+          onJump={pg => { setShowSummary(false); handlePageChange(pg); }}
+        />
+      )}
+
+      {/* A technique mark is selected: offer every earlier example of it (host). */}
+      {isHost && selectedAnn?.type === 'symbol' && ['vibrato', 'slideUp', 'slideDown'].includes(selectedAnn.symbolId) && !showTechniques && (
+        <button onClick={() => { setTechFocus(selectedAnn.symbolId); setShowTechniques(true); }}
+          className="cp-glass cp-btn fixed z-40 left-1/2 -translate-x-1/2 bottom-24 h-9 px-4 rounded-full text-[13px] font-medium flex items-center gap-2"
+          style={{ color: 'var(--accent-fg)' }}>
+          <Glyph name="spark" size={14} /> {t('Earlier examples of this technique')}
+        </button>
+      )}
+
       {symbolMenu && (
         <SymbolPopover
           left={symbolMenu.clientX + 4}

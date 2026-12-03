@@ -140,13 +140,15 @@ function DemoRecorder({ item, onSaved }: { item: TechniqueItem; onSaved: (url: s
   );
 }
 
-export default function TechniqueLibrary({ onClose, onOpenAt }: {
+export default function TechniqueLibrary({ onClose, onOpenAt, initialTech }: {
+  initialTech?: string | null;
   onClose: () => void;
   onOpenAt: (roomId: string, page: number) => void;
 }) {
   const t = useT();
   const [items, setItems] = useState<TechniqueItem[] | null>(null);
-  const [tech, setTech] = useState<SymbolId>('vibrato');
+  const [tech, setTech] = useState<SymbolId>(
+    initialTech && TECHNIQUES.includes(initialTech as SymbolId) ? initialTech as SymbolId : 'vibrato');
   const [student, setStudent] = useState('');
   const [recording, setRecording] = useState<string | null>(null);
 
