@@ -106,6 +106,15 @@ function makeReverb(ctx: AudioContext) {
   return conv;
 }
 
+// Browsers only let sound start after a tap. Students' playback is started by the teacher, not by a
+// tap, so any tap (e.g. "Follow teacher") unlocks sound for every player on the page.
+let audioUnlocked = false;
+const players = new Set<ScorePlayer>();
+export function unlockAudio() {
+  audioUnlocked = true;
+  players.forEach(p => p.unlock());
+}
+
 export class ScorePlayer {
   private ctx: AudioContext | null = null;
   private dry: GainNode | null = null;
@@ -136,6 +145,8 @@ export class ScorePlayer {
   onLoading: (loading: boolean) => void = () => {};
 
   constructor(private score: ScoreModel) {
+    players.add(this);
+    if (audioUnlocked && typeof window !== 'undefined') queueMicrotask(() => this.unlock());
     this.perf = buildPerformance(score);
     this.tempo = Math.round(this.perf.baseBpm);
   }
@@ -157,6 +168,11 @@ export class ScorePlayer {
     // The loop restart is scheduled slightly ahead; until it sounds we are still at the end of the range.
     if (this.loop && t < this.loop.from) return this.loop.to - (this.loop.from - t);
     return t;
+  }
+
+  // Create (if needed) and resume the audio context inside a tap.
+  unlock() {
+    try { const ctx = this.ensureContext(); void ctx.resume(); } catch {}
   }
 
   private ensureContext() {
@@ -483,5 +499,5 @@ export class ScorePlayer {
     this.voices.push({ nodes: [o], gain, end, start: at });
   }
 
-  dispose() { this.stop(); void this.ctx?.close(); this.ctx = null; }
+  dispose() { players.delete(this); this.stop(); void this.ctx?.close(); this.ctx = null; }
 }

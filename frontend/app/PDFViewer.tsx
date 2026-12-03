@@ -119,7 +119,9 @@ function isFiniteGeometry(obj: any): boolean {
   return Object.values(obj).every(check);
 }
 
-function annBBox(a: any): BBox {
+// asp = page height / width. The overlay's 0–1 units are stretched to the page, so text is drawn
+// widened by asp to keep normal letter shapes (see renderAnnotation); its box is that much wider too.
+function annBBox(a: any, asp = 1): BBox {
   if (a.type === 'pen') {
     const xs: number[] = a.points.map((p: any) => p.x);
     const ys: number[] = a.points.map((p: any) => p.y);
@@ -145,7 +147,7 @@ function annBBox(a: any): BBox {
   }
   if (a.type === 'text') {
     const fs = a.fontSize || 0.03;
-    return { x: a.x, y: a.y - fs, w: Math.max(estimateEms(a.text || '', a.bold) * fs, fs), h: fs * 1.3 };
+    return { x: a.x, y: a.y - fs, w: Math.max(estimateEms(a.text || '', a.bold) * fs * asp, fs), h: fs * 1.3 };
   }
   return { x: 0, y: 0, w: MIN_DIM, h: MIN_DIM };
 }
@@ -787,7 +789,8 @@ export default function PDFViewer({
       if (dx === 0 && dy === 0) return;
 
       // Clamp delta so the whole bbox stays within [0,1].
-      const bb = annBBox(ann);
+      const m0 = pageMetas[ann.page ?? 0];
+      const bb = annBBox(ann, m0 ? m0.height / m0.width : 1);
       const cdx = Math.max(-bb.x, Math.min(1 - bb.x - bb.w, dx));
       const cdy = Math.max(-bb.y, Math.min(1 - bb.y - bb.h, dy));
       const changes = annApplyMove(ann, cdx, cdy);
@@ -815,8 +818,9 @@ export default function PDFViewer({
   }, [pageMetas.length]);
 
   // ── Scroll sync ───────────────────────────────────────────────────────
+  // The teacher's scroll position always goes out; students who follow (or everyone, while the teacher leads) use it.
   useEffect(() => {
-    if (!scrollSyncEnabled || !isHost) return;
+    if (!isHost) return;
     const container = containerRef.current;
     if (!container) return;
     let rafId: number | null = null;
@@ -1406,7 +1410,8 @@ export default function PDFViewer({
     if (s.type === 'text') {
       if (textEdit?.id === s.id) return null; // being edited in the text box
       return (
-        <text key={s.id} x={s.x} y={s.y} fill={s.color} fontSize={s.fontSize || 0.03}
+        // Undo the page stretch: without this, letters look squeezed narrow once typing ends.
+        <text key={s.id} x={0} y={0} transform={`translate(${s.x} ${s.y}) scale(${meta.height / meta.width} 1)`} fill={s.color} fontSize={s.fontSize || 0.03}
           fontWeight={s.bold ? 700 : 400} fontStyle={s.italic ? 'italic' : 'normal'} fontFamily={fontCss(s.font)}
           style={glow} onClick={() => onShapeClick(s.id)}
           onDoubleClick={() => {
@@ -1470,7 +1475,7 @@ export default function PDFViewer({
             })()
           : null;
 
-        const bbox = selAnn ? annBBox(selAnn) : null;
+        const bbox = selAnn ? annBBox(selAnn, meta.height / meta.width) : null;
         // Only render selection handles if bbox is fully finite (guards against corrupted annotations).
         const validBbox = bbox !== null
           && isGoodNum(bbox.x) && isGoodNum(bbox.y)

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useMemo } from 'react';
 import Glyph from './Glyph';
+import { unlockAudio } from '../lib/scorePlayer';
 import { SYMBOL_DEFS } from './symbols';
 import { applyAccent, savedAccent } from '../lib/accent';
 import { io } from 'socket.io-client';
@@ -57,7 +58,9 @@ type HistoryOp =
   | { kind: 'delete'; ann: any }
   | { kind: 'update'; id: string; before: any; after: any };
 
-const socket = io(BACKEND_URL);
+// WebSocket first: no slow polling start, so hands, follow and playback arrive at once.
+let chimeCtx: AudioContext | null = null;
+const socket = io(BACKEND_URL, { transports: ['websocket', 'polling'] });
 
 // Offline edits. While the connection is down, socket.io keeps emits in a buffer and sends
 // them the moment it reconnects, before our 'connect' handler can re-join the room, so the
@@ -557,7 +560,7 @@ export default function Home() {
   // Synced playback: the teacher's player state (students) and how to send it (teacher)
   const [playbackSync, setPlaybackSync] = useState<{ playing: boolean; t: number; tempo: number; on: boolean; received: number } | null>(null);
   // Host only: who is in the room right now (names), from the server
-  const [members, setMembers] = useState<{ id: string; name: string; host: boolean; coHost?: boolean }[]>([]);
+  const [members, setMembers] = useState<{ id: string; name: string; host: boolean; coHost?: boolean; following?: boolean; hand?: boolean }[]>([]);
   const [isCoHost, setIsCoHost] = useState(false);
   const [showNicknameModal, setShowNicknameModal] = useState(false);
   const [nicknameModalDefault, setNicknameModalDefault] = useState('');
@@ -635,9 +638,14 @@ export default function Home() {
   // ── Follow the teacher (students) ──
   // On: the student's view follows the teacher's page, scroll (when the teacher shares it)
   // and bar jumps. Scrolling by hand while the teacher shares scroll pauses following.
-  const [followTeacher, setFollowTeacher] = useState(true);
-  const followRef = useRef(true);
-  followRef.current = followTeacher;
+  // "Lead" (teacher's switch): every student must follow. Otherwise each student chooses.
+  // (For the host, scrollSyncEnabled is that same switch.)
+  const [lead, setLead] = useState(false);
+  const leadRef = useRef(false);
+  leadRef.current = lead;
+  const [followTeacher, setFollowTeacher] = useState(false);
+  const followRef = useRef(false);
+  followRef.current = followTeacher || lead;
   // Where the teacher is, kept up to date even while not following, so "Follow" can jump back.
   const teacherPosRef = useRef<{ page: number; scroll: number | null; bar: number | null }>({ page: 0, scroll: null, bar: null });
   const [remoteScrollPosition, setRemoteScrollPosition] = useState<number | null>(null);
@@ -868,7 +876,8 @@ export default function Home() {
   function playChime() {
     if (handSoundMutedRef.current) return;
     try {
-      const ctx = new AudioContext();
+      const ctx = chimeCtx || (chimeCtx = new AudioContext());
+      void ctx.resume();
       const t = ctx.currentTime;
       [523.25, 659.25].forEach((freq, i) => {
         const osc = ctx.createOscillator();
@@ -883,7 +892,6 @@ export default function Home() {
         osc.start(t + i * 0.14);
         osc.stop(t + i * 0.14 + 0.5);
       });
-      setTimeout(() => ctx.close().catch(() => {}), 1200);
     } catch {}
   }
 
@@ -960,14 +968,22 @@ export default function Home() {
       addToast(tRef.current('The host deleted this room.'));
       goHomeRef.current();
     });
-    socket.on('room-info', ({ isHost: h, raisedHands: rh, currentPage: cp }: {
-      isHost: boolean; raisedHands: string[]; currentPage: number;
+    socket.on('room-info', ({ isHost: h, raisedHands: rh, currentPage: cp, lead: ld }: {
+      isHost: boolean; raisedHands: string[]; currentPage: number; lead?: boolean;
     }) => {
       setIsHost(h);
       setRaisedHands(rh ?? []);
       setCurrentPage(cp ?? 0);
       teacherPosRef.current = { page: cp ?? 0, scroll: null, bar: null };
-      setFollowTeacher(true);
+      setFollowTeacher(false);
+      setLead(!!ld); leadRef.current = !!ld;
+      if (h) setScrollSyncEnabled(!!ld);
+    });
+    socket.on('lead', ({ on }: { on: boolean }) => {
+      setLead(on); leadRef.current = on;
+      if (isHostRef.current) { setScrollSyncEnabled(on); return; }
+      if (on) { resumeFollowingRef.current(); addToast(tRef.current('The teacher is leading: you follow their page, scrolling and playback')); }
+      else addToast(tRef.current('The teacher stopped leading. You can follow or look around on your own.'));
     });
 
     socket.on('page-changed', (page: number) => {
@@ -1114,7 +1130,7 @@ export default function Home() {
       socket.off('nickname-assigned'); socket.off('nickname-map');
       socket.off('member-joined'); socket.off('member-left'); socket.off('name-changed');
       socket.off('host-claimed'); socket.off('host-status'); socket.off('person-colors'); socket.off('room-deleted'); socket.off('play-order'); socket.off('score-replaced');
-      socket.off('scroll-sync'); socket.off('room-members-count');
+      socket.off('scroll-sync'); socket.off('lead'); socket.off('room-members-count');
       socket.off('metronome-update');
       socket.off('chat-history'); socket.off('chat-message');
       socket.off('bookmark-add'); socket.off('bookmark-remove');
@@ -1576,10 +1592,11 @@ export default function Home() {
     }
   }
 
+  // Teacher: "Everyone follows me" on/off.
   function toggleScrollSync() {
     const next = !scrollSyncEnabled;
     setScrollSyncEnabled(next);
-    if (!next) socket.emit('scroll-sync', { roomId, ratio: null });
+    socket.emit('set-lead', { roomId, on: next });
   }
 
   function toggleHand() {
@@ -1603,7 +1620,7 @@ export default function Home() {
   // A student moving around on their own stops following, but only when it would otherwise
   // be overridden: hand-scrolling only matters while the teacher shares scroll position.
   function pauseFollowing(reason: 'scroll' | 'page') {
-    if (isHost || !followRef.current) return;
+    if (isHost || !followRef.current || leadRef.current) return; // while the teacher leads, students stay with them
     if (reason === 'scroll' && teacherPosRef.current.scroll === null) return;
     followRef.current = false;
     setFollowTeacher(false);
@@ -1613,6 +1630,7 @@ export default function Home() {
   function resumeFollowing() {
     followRef.current = true;
     setFollowTeacher(true);
+    unlockAudio(); // this tap lets the teacher's playback sound here too
     const pos = teacherPosRef.current;
     if (pos.bar != null && jumpToMeasureLocal(pos.bar)) return;
     setCurrentPage(pos.page);
@@ -1622,6 +1640,15 @@ export default function Home() {
       setTimeout(() => setRemoteScrollPosition(pos.scroll), 450);
     }
   }
+
+  const resumeFollowingRef = useRef(resumeFollowing);
+  // eslint-disable-next-line react-hooks/refs -- socket handlers call the latest version
+  resumeFollowingRef.current = resumeFollowing;
+  // Tell the teacher whether this student follows (shown in the teacher's People list).
+  useEffect(() => {
+    if (!roomId || isHost) return;
+    socket.emit('follow-state', { roomId, following: followTeacher || lead });
+  }, [followTeacher, lead, roomId, isHost]);
 
   // Page arrows: follow the play order (repeats) when one is set, otherwise go to the next/previous page.
   function stepPage(dir: 1 | -1) {
@@ -1641,7 +1668,7 @@ export default function Home() {
     if (!fromScroll) pauseFollowing('page');
     if (page < 0 || page >= numPages || page === currentPage) return;
     setCurrentPage(page);
-    if (isHost && (!fromScroll || scrollSyncEnabled)) {
+    if (isHost) { // always sent: students who follow (or everyone while leading) go along
       socket.emit('change-page', { roomId, page });
     }
   }
@@ -2067,6 +2094,7 @@ export default function Home() {
     personColor: myPersonColor,
     members,
     canManageHosts: isHost && !isCoHost,
+    onDismissHand: (sid: string) => socket.emit('dismiss-hand', { roomId, socketId: sid }),
     onSetCoHost: (id: string, on: boolean) => socket.emit('set-cohost', { roomId, targetId: id, on }),
     onTransferHost: (id: string, name: string) => {
       if (window.confirm(t('Hand this room over to {name}? They become the host for good; this score leaves your My Scores.', { name }))) {
@@ -2439,6 +2467,7 @@ export default function Home() {
             onToggleBarNumbers={() => setOmrPrefs({ ...omrPrefs, showNumbers: !omrPrefs.showNumbers })}
             onOpenBars={() => setOmrOpen(true)}
             syncIn={playbackSync}
+            follow={followTeacher || lead}
             onSyncOut={msg => { if (roomIdRef.current) socket.emit('playback-sync', { roomId: roomIdRef.current, ...msg }); }} />
         </div>
       )}
@@ -2449,20 +2478,27 @@ export default function Home() {
           position: 'fixed', left: '50%', transform: 'translateX(-50%)', zIndex: 30,
           top: toolbarPos === 'top' ? (isNarrow ? 'calc(156px + env(safe-area-inset-top))' : 62) : 12,
         }}>
-          {followTeacher ? (
+          {lead ? (
+            <span title={t('The teacher decides what everyone sees and hears')}
+              className="cp-glass flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full"
+              style={{ color: 'var(--accent-fg)' }}>
+              <span className="w-2 h-2 rounded-full animate-pulse" style={{ background: 'var(--accent)' }} />
+              {t('The teacher is leading')}
+            </span>
+          ) : followTeacher ? (
             <button onClick={() => { followRef.current = false; setFollowTeacher(false); }}
-              title={t("Stop following the teacher's page and scroll")}
-              className="flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full shadow-sm"
-              style={{ background: 'rgba(99,102,241,0.12)', color: 'var(--color-indigo-600)', border: '1px solid rgba(99,102,241,0.25)' }}>
-              <span style={{ width: 7, height: 7, borderRadius: 4, background: 'var(--color-indigo-500)' }} />
-              {t('Following teacher')}
+              title={t("Stop following the teacher's page, scrolling and playback")}
+              className="cp-glass flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full"
+              style={{ color: 'var(--accent-fg)' }}>
+              <span className="w-2 h-2 rounded-full" style={{ background: 'var(--accent)' }} />
+              {t('Following teacher')} <span className="font-normal opacity-70">· {t('Stop')}</span>
             </button>
           ) : (
             <button onClick={resumeFollowing}
-              title={t('Go back to where the teacher is and follow again')}
-              className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full shadow-md"
-              style={{ background: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d' }}>
-              {t('Browsing on your own · Follow teacher')}
+              title={t("Follow the teacher's page, scrolling and playback")}
+              className="flex items-center gap-1.5 text-xs font-semibold px-3.5 py-1.5 rounded-full shadow-md text-white"
+              style={{ background: 'var(--accent)' }}>
+              <Glyph name="people" size={13} /> {t('Follow teacher')}
             </button>
           )}
         </div>

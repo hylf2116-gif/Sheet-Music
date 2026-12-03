@@ -1,6 +1,6 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Glyph from './Glyph';
 import type { SymbolId } from './symbols';
 import { SYMBOL_LABELS } from './symbols';
@@ -85,7 +85,8 @@ export interface ToolbarProps {
   activeTemplate: string;
   onPickTemplate: (id: string) => void;
   // Host: the people in the room right now (names) and which entry is me
-  members?: { id: string; name: string; host: boolean; coHost?: boolean }[];
+  members?: { id: string; name: string; host: boolean; coHost?: boolean; following?: boolean; hand?: boolean }[];
+  onDismissHand?: (id: string) => void;
   // Only the real host (not a co-host) can share or hand over the host role.
   canManageHosts?: boolean;
   onSetCoHost?: (id: string, on: boolean) => void;
@@ -167,6 +168,90 @@ function Icon({ name, size = 18 }: { name: string; size?: number }) {
       strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size, flexShrink: 0 }}>
       {ICONS[name]}
     </svg>
+  );
+}
+
+// ─── People panel (host) ──────────────────────────────────────────────────────
+// Everyone in the room: who follows you, raised hands, and sharing or handing over the host role.
+function PeoplePanel({ p, onClose }: { p: ToolbarProps; onClose: () => void }) {
+  const t = useT();
+  const members = p.members ?? [];
+  const students = members.filter(m => m.id !== p.mySocketId);
+  const following = students.filter(m => !m.host && (p.scrollSyncEnabled || m.following)).length;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <>
+      <div className="fixed inset-0 z-[69]" onClick={onClose} />
+      <div className="cp-glass cp-solid cp-pop fixed right-3 top-[64px] z-[70] w-[min(340px,calc(100vw-24px))] max-h-[70vh] overflow-y-auto p-3 rounded-[18px]"
+        style={{ transformOrigin: 'top right' }}>
+        <div className="flex items-center justify-between px-1 pb-2">
+          <p className="text-[14px] font-semibold" style={{ color: 'var(--cp-ink)' }}>{t('People in the room')}</p>
+          <button onClick={onClose} aria-label={t('Close')} className="cp-btn w-7 h-7 rounded-full"><Glyph name="close" size={12} /></button>
+        </div>
+        <button onClick={p.onToggleScrollSync} aria-pressed={p.scrollSyncEnabled}
+          className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl mb-2 text-left"
+          style={{ background: p.scrollSyncEnabled ? 'var(--accent-bg)' : 'var(--cp-wash)' }}>
+          <span>
+            <span className="block text-[13px] font-semibold" style={{ color: 'var(--cp-ink)' }}>{t('Everyone follows me')}</span>
+            <span className="block text-[11px] mt-0.5" style={{ color: 'var(--cp-ink-2)' }}>
+              {p.scrollSyncEnabled ? t('Students see your page, scrolling and playback, and cannot wander off.')
+                : t('Off: each student chooses whether to follow you. {n} following now.', { n: following })}
+            </span>
+          </span>
+          <span className={`relative w-9 h-5 rounded-full shrink-0 transition-colors ${p.scrollSyncEnabled ? 'bg-indigo-600' : 'bg-black/15'}`}>
+            <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${p.scrollSyncEnabled ? 'translate-x-4' : 'translate-x-0.5'}`} />
+          </span>
+        </button>
+        {students.length === 0 && <p className="px-2 py-3 text-[12px]" style={{ color: 'var(--cp-ink-2)' }}>{t('No students yet. Share the link to invite them.')}</p>}
+        {members.map(m => {
+          const me = m.id === p.mySocketId;
+          const follows = !m.host && (p.scrollSyncEnabled || m.following);
+          return (
+            <div key={m.id} className="px-2 py-2" style={{ borderTop: '1px solid rgba(127,127,127,0.12)' }}>
+              <div className="flex items-center gap-2.5">
+                <span className="w-8 h-8 rounded-full grid place-items-center text-[12px] font-semibold shrink-0" style={{ background: 'var(--cp-wash)', color: 'var(--cp-ink)' }}>
+                  {m.name.trim()[0]?.toUpperCase() || '?'}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1.5 text-[13px] font-medium truncate" style={{ color: 'var(--cp-ink)' }}>
+                    {m.name}
+                    {m.host && (m.coHost ? <Glyph name="cohost" size={14} title={t('Co-host')} /> : <Glyph name="crown" size={14} title={t('Host')} />)}
+                    {me && <span className="text-[11px] font-normal" style={{ color: 'var(--cp-ink-3)' }}>{t('you')}</span>}
+                  </span>
+                  <span className="flex flex-wrap gap-1.5 mt-1">
+                    {m.coHost && <span className="text-[10px] px-1.5 py-0.5 rounded-full" style={{ background: 'var(--accent-bg)', color: 'var(--accent-fg)' }}>{t('Has control')}</span>}
+                    {!m.host && <span className="text-[10px] px-1.5 py-0.5 rounded-full"
+                      style={follows ? { background: 'rgba(16,185,129,0.14)', color: '#059669' } : { background: 'var(--cp-wash)', color: 'var(--cp-ink-2)' }}>
+                      {follows ? t('Following you') : t('On their own')}</span>}
+                    {m.hand && <button onClick={() => p.onDismissHand?.(m.id)} title={t('Lower their hand')}
+                      className="text-[10px] px-1.5 py-0.5 rounded-full flex items-center gap-1" style={{ background: 'rgba(245,158,11,0.16)', color: '#b45309' }}>
+                      <Glyph name="hand" size={11} /> {t('Hand raised')}</button>}
+                  </span>
+                </span>
+              </div>
+              {p.canManageHosts && !me && (!m.host || m.coHost) && (
+                <div className="flex gap-1.5 mt-2 pl-[42px]">
+                  <button onClick={() => p.onSetCoHost?.(m.id, !m.coHost)}
+                    title={m.coHost ? t('Take back control') : t('Let them control this lesson (page, bars, playback, marks). You stay the host.')}
+                    className="flex-1 h-8 rounded-lg text-[12px] font-medium flex items-center justify-center gap-1.5"
+                    style={{ background: 'var(--accent-bg)', color: 'var(--accent-fg)' }}>
+                    <Glyph name="cohost" size={13} />{m.coHost ? t('Take back control') : t('Give control')}
+                  </button>
+                  <button onClick={() => p.onTransferHost?.(m.id, m.name)} title={t('Hand this room over for good')}
+                    className="flex-1 h-8 rounded-lg text-[12px] font-medium flex items-center justify-center gap-1.5 cp-btn">
+                    <Glyph name="crown" size={13} />{t('Make host')}
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </>
   );
 }
 
@@ -714,40 +799,16 @@ export default function Toolbar(p: ToolbarProps) {
           {p.isHost ? (
             <>
               {p.nickname && <button onClick={p.onRename} title={t('Change name')} className="cp-btn h-8 px-2.5 rounded-full text-[12px] max-w-[110px] truncate"><Glyph name="crown" size={13} /> {p.nickname}</button>}
-              <div className="relative">
-                <button onClick={() => setPeopleOpen(o => !o)} aria-expanded={peopleOpen} title={t('Who is in the room')}
-                  className="cp-chip h-8 px-2.5"><Glyph name="people" size={15} /> {p.participantCount}</button>
-                {peopleOpen && (
-                  <>
-                    <div className="fixed inset-0 z-[1]" onClick={() => setPeopleOpen(false)} />
-                    <div className="cp-glass cp-solid cp-pop absolute right-0 top-full mt-2 z-[2] w-[260px] p-2 rounded-[16px]" style={{ transformOrigin: 'top right' }}>
-                      <p className="cp-label px-2 pt-1 pb-2">{t('In the room')}</p>
-                      {(p.members ?? []).length === 0 && <p className="px-2 pb-2 text-[12px]" style={{ color: 'var(--cp-ink-2)' }}>{t('Only you for now')}</p>}
-                      {(p.members ?? []).map(m => (
-                        <div key={m.id} className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-[13px]">
-                          <span className="w-6 h-6 rounded-full grid place-items-center text-[11px] font-semibold shrink-0" style={{ background: 'var(--cp-wash)' }}>{m.name.trim()[0]?.toUpperCase() || '?'}</span>
-                          <span className="truncate flex-1" style={{ color: 'var(--cp-ink)' }}>{m.name}</span>
-                          {m.host ? <span title={m.coHost ? t('Co-host') : t('Host')}>{m.coHost ? <Glyph name="cohost" size={14} /> : <Glyph name="crown" size={14} />}</span> : null}
-                          {m.id === p.mySocketId && <span className="text-[11px]" style={{ color: 'var(--cp-ink-3)' }}>{t('you')}</span>}
-                          {p.canManageHosts && m.id !== p.mySocketId && (!m.host || m.coHost) && (
-                            <span className="flex gap-1 shrink-0">
-                              <button onClick={() => p.onSetCoHost?.(m.id, !m.coHost)} className="cp-btn h-6 px-2 rounded-full text-[11px]"
-                                title={m.coHost ? t('Take back control') : t('Let them control this lesson (page, bars, playback, marks). You stay the host.')}>
-                                {m.coHost ? t('Take back') : t('Give control')}
-                              </button>
-                              <button onClick={() => p.onTransferHost?.(m.id, m.name)} className="cp-btn h-6 px-2 rounded-full text-[11px]"
-                                title={t('Hand this room over for good')}>{t('Hand over')}</button>
-                            </span>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </>
-                )}
-              </div>
+              <button onClick={() => setPeopleOpen(o => !o)} aria-expanded={peopleOpen} title={t('Who is in the room')}
+                className="cp-chip h-8 px-3 flex items-center gap-1.5" style={peopleOpen ? { background: 'var(--accent-bg)', color: 'var(--accent-fg)' } : undefined}>
+                <Glyph name="people" size={15} /><span className="text-[12px] font-medium">{t('People')}</span>
+                <span className="tabular-nums text-[12px] opacity-70">{p.participantCount}</span>
+                {(p.members ?? []).some(m => m.hand) && <span className="w-2 h-2 rounded-full bg-amber-500" />}
+              </button>
               <button onClick={p.onToggleScrollSync} aria-pressed={p.scrollSyncEnabled}
-                title={t('Students see the same page and scroll position as you')} className="cp-chip h-8 px-2.5">
-                <Icon name="sync" size={14} /><span className="hidden md:inline">{p.scrollSyncEnabled ? t('Scroll sync on') : t('Scroll sync off')}</span>
+                title={t('Every student follows your page, scrolling and playback')} className="cp-chip h-8 px-2.5 flex items-center gap-1.5"
+                style={p.scrollSyncEnabled ? { background: 'var(--accent)', color: '#fff' } : undefined}>
+                <Icon name="sync" size={14} /><span className="text-[12px] font-medium hidden md:inline">{p.scrollSyncEnabled ? t('Everyone follows me') : t('Lead the class')}</span>
               </button>
               {p.raisedHands.length > 0 && (
                 <button onClick={p.onOpenHandsPanel} className="cp-chip h-8 px-2.5" style={{ color: '#b45309' }}><Glyph name="hand" size={14} /> {p.raisedHands.length}</button>
@@ -766,6 +827,8 @@ export default function Toolbar(p: ToolbarProps) {
           </button>
           {!p.compact && <PosMenu />}
         </div>
+        {/* Rendered on <body>: inside the bar it was clipped and never showed */}
+        {peopleOpen && p.isHost && typeof document !== 'undefined' && createPortal(<PeoplePanel p={p} onClose={() => setPeopleOpen(false)} />, document.body)}
 
         {/* Tool dock (a scrolling strip under the capsule on phones) */}
         <div ref={dockRef} className={`cp-glass fixed z-[45] flex items-center gap-0.5 p-1.5 select-none ${p.compact

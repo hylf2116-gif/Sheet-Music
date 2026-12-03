@@ -14,8 +14,9 @@ import { usePitch } from '../hooks/usePitch';
 // being played and keeps it on screen (turning pages). Each person plays on their own device.
 export interface AiMark { bar: number; kind: string; text: string }
 
-export default function PlaybackBar({ roomId, ready, version, partial, imported, barBoxCount, startBar, onBar, keepInView, onScore, onMarkOffNotes, isHost, onAiMarks, canPick, pickMode, onPickMode, pickedBar, onLoopBars, readingScore, syncIn, onSyncOut, showBarNumbers, onToggleBarNumbers, onOpenBars }: {
+export default function PlaybackBar({ roomId, ready, version, partial, imported, barBoxCount, startBar, onBar, keepInView, onScore, onMarkOffNotes, isHost, onAiMarks, canPick, pickMode, onPickMode, pickedBar, onLoopBars, readingScore, syncIn, follow, onSyncOut, showBarNumbers, onToggleBarNumbers, onOpenBars }: {
   syncIn?: { playing: boolean; t: number; tempo: number; on: boolean; received: number } | null; // teacher's player (students)
+  follow?: boolean; // student follows the teacher (their choice, or the teacher is leading)
   onSyncOut?: (msg: { playing: boolean; t: number; tempo: number; on: boolean }) => void;            // send mine (teacher)
   readingScore?: { page: number; total: number | null } | null; // recognition running: pages read so far
   showBarNumbers?: boolean;             // bar numbers drawn on the score
@@ -325,8 +326,9 @@ export default function PlaybackBar({ roomId, ready, version, partial, imported,
   // ── Synced playback ──
   // Teacher: "Students hear it too" sends play / pause / position / speed to the room.
   // Students: follow the teacher's playback (they can switch it off and play on their own).
-  const [shareSync, setShareSync] = useState(false);
-  const [followSync, setFollowSync] = useState(true);
+  // On by default: students who follow the teacher hear the teacher's playback.
+  const [shareSync, setShareSync] = useState(true);
+  const followSync = follow !== false;
   const sendSync = (on = shareSync) => {
     const p = playerRef.current;
     if (!isHost || !onSyncOut || !p) return;
@@ -345,6 +347,12 @@ export default function PlaybackBar({ roomId, ready, version, partial, imported,
     const id = setInterval(() => sendSyncRef.current(true), 2000);
     return () => { clearInterval(first); clearInterval(id); };
   }, [isHost, shareSync, playing, tempo, fromBar]);
+  // student: stop the teacher's playback when they stop following
+  useEffect(() => {
+    if (isHost || followSync) return;
+    const p = playerRef.current;
+    if (p?.playing) { p.stop(); setPlaying(false); } // eslint-disable-line react-hooks/set-state-in-effect
+  }, [followSync, isHost]);
   // student: follow
   useEffect(() => {
     const p = playerRef.current;
@@ -604,13 +612,7 @@ export default function PlaybackBar({ roomId, ready, version, partial, imported,
               <span className="hidden lg:inline">{shareSync ? t('Students hear it') : t('Only me')}</span>
             </button>
           )}
-          {!isHost && syncIn?.on && (
-            <button onClick={() => setFollowSync(f => !f)} aria-pressed={followSync} className="cp-chip q-bottom-extra"
-              title={t("Play along with the teacher's playback")}>
-              <ChipIcon><path d="M3 12a4 4 0 0 1 4-4h2M21 12a4 4 0 0 1-4 4h-2M8 12h8" /></ChipIcon>
-              <span className="hidden sm:inline">{followSync ? t('Following teacher') : t('On my own')}</span>
-            </button>
-          )}
+
 
           {/* Parts, right on the bar: tap a part to mute it, S to hear only it; ▾ opens sound + volume */}
           <div className="flex items-center gap-1 shrink-0 q-bottom-extra rounded-full p-[3px]" style={{ background: 'var(--cp-wash)' }}>

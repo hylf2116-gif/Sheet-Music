@@ -172,7 +172,7 @@ function serializeRooms() {
   // hostSockets is a Set (session-only) — strip before serialising
   const toSave = {};
   for (const [id, room] of Object.entries(rooms)) {
-    const { hostSockets, ...rest } = room;
+    const { hostSockets, lead, ...rest } = room;
     toSave[id] = rest;
   }
   return JSON.stringify(toSave, null, 2);
@@ -981,7 +981,7 @@ function emitMemberCount(roomId) {
   const ids = [...(io.sockets.adapter.rooms.get(roomId) ?? [])];
   const count = ids.length;
   // Who is in the room (names only), for the host's people list
-  const members = ids.map((sid) => ({ id: sid, name: socketNames[sid] || 'Guest', host: room.hostSockets.has(sid), coHost: !!io.sockets.sockets.get(sid)?.data?.coHost }));
+  const members = ids.map((sid) => ({ id: sid, name: socketNames[sid] || 'Guest', host: room.hostSockets.has(sid), coHost: !!io.sockets.sockets.get(sid)?.data?.coHost, following: !!io.sockets.sockets.get(sid)?.data?.following, hand: (room.raisedHands || []).includes(sid) }));
   for (const hSid of room.hostSockets) {
     if (io.sockets.sockets.get(hSid)) {
       io.to(hSid).emit('room-members-count', count);
@@ -1086,6 +1086,7 @@ io.on('connection', (socket) => {
       isHost: socket.data.isHost,
       raisedHands: room.raisedHands,
       currentPage: room.currentPage ?? 0,
+      lead: !!room.lead,
     });
     // A room whose score hasn't been read yet (e.g. after a server restart): start when the teacher comes in
     if (socket.data.isHost && !omrJobs[roomPdfFile(room)?.stem ?? '']) autoStartOmr(room);
@@ -1317,12 +1318,14 @@ io.on('connection', (socket) => {
     if (!room) return;
     if (!room.raisedHands.includes(socket.id)) room.raisedHands.push(socket.id);
     io.to(roomId).emit('raise-hand', { socketId: socket.id, nickname: socketNames[socket.id] || 'Guest' });
+    emitMemberCount(roomId);
   });
   socket.on('lower-hand', (roomId) => {
     const room = rooms[roomId];
     if (!room) return;
     room.raisedHands = room.raisedHands.filter((id) => id !== socket.id);
     io.to(roomId).emit('lower-hand', { socketId: socket.id });
+    emitMemberCount(roomId);
   });
   // Host dismisses a specific participant's raised hand
   socket.on('dismiss-hand', ({ roomId, socketId: targetId }) => {
@@ -1424,6 +1427,21 @@ io.on('connection', (socket) => {
     room.hostSockets.add(t.id);
     room.hostId = t.id;
     t.emit('host-claimed', { hostToken: token });
+    emitMemberCount(roomId);
+  });
+
+  // ── Following the teacher ──
+  // "Lead" (host): every student follows the teacher's page, scroll and playback.
+  // Otherwise each student chooses to follow; the host sees who does.
+  socket.on('set-lead', ({ roomId, on }) => {
+    const room = rooms[roomId];
+    if (!room || currentRoom !== roomId || !socket.data.isHost) return;
+    room.lead = !!on;
+    io.to(roomId).emit('lead', { on: room.lead });
+  });
+  socket.on('follow-state', ({ roomId, following }) => {
+    if (!rooms[roomId] || currentRoom !== roomId) return;
+    socket.data.following = !!following;
     emitMemberCount(roomId);
   });
 
