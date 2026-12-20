@@ -1,0 +1,57 @@
+import type { Metadata } from 'next';
+import LegalPage from '../LegalPage';
+
+export const metadata: Metadata = { title: 'Privacy · Unino' };
+
+// DRAFT — written from what the app actually stores today. Have it checked before launch,
+// and fill in the operator name and contact address.
+export default function Privacy() {
+  return (
+    <LegalPage title="Privacy Policy" updated="December 2026">
+      <p>Unino lets a teacher and students open the same sheet music and mark it up together during a lesson.
+        This page explains what we keep, why, and how to have it removed. 中文版本即将提供。</p>
+
+      <h2>What we keep</h2>
+      <ul>
+        <li><b>Scores you upload or import</b> (PDF files) and the bar and note recognition made from them.</li>
+        <li><b>Lesson rooms</b>: the marks drawn on the score, chat messages (the last 500 per room), the score name and
+          the student name the teacher gives it.</li>
+        <li><b>Names you type</b> when you join a room. You do not need to give your real name.</li>
+        <li><b>Demo clips</b> a teacher records (video or audio) and attaches to a mark.</li>
+        <li><b>Accounts</b> (optional): if you sign in, your email address and a list of your recent rooms, kept by our
+          sign-in provider Supabase.</li>
+        <li><b>On your device only</b>: settings such as theme, language, colour and zoom, and a random ID that keeps your
+          own marks yours. These stay in your browser.</li>
+      </ul>
+      <p>We do not show ads, sell data, or use tracking or advertising cookies. Audio from the tuner and live pitch
+        is analysed on your device and is not recorded or sent.</p>
+
+      <h2>Who can see it</h2>
+      <p>Anyone who has a room's link can open that room and see its score, marks and chat. Share links only with the
+        people in your lesson. Only the room's teacher (host) can delete it.</p>
+
+      <h2>Services we use</h2>
+      <ul>
+        <li><b>Vercel</b> (website) and <b>Railway</b> (server and storage) host the app.</li>
+        <li><b>Supabase</b> handles sign-in, if you choose to sign in.</li>
+        <li><b>Anthropic</b> (Claude): when a teacher presses “AI marks”, the recognized notes of that score (not the PDF,
+          names or chat) are sent to suggest practice marks.</li>
+        <li><b>IMSLP</b>: when you search or import public-domain music, your search words are sent to IMSLP.</li>
+      </ul>
+
+      <h2>How long we keep it</h2>
+      <p>Rooms stay until the teacher deletes them (My Scores → Delete), which removes the marks, chat and, when no other
+        room uses it, the PDF. Server backups are kept for up to one week. You can ask us to delete anything sooner.</p>
+
+      <h2>Children</h2>
+      <p>Many students are young. A student under 13 (or the age set by local law) should use Unino with a parent or
+        teacher who has agreed to this policy. Students do not need an account or an email address.</p>
+
+      <h2>Your choices</h2>
+      <p>You can ask to see, correct or delete data about you by writing to <b>[contact email]</b>. We answer within 30 days.</p>
+
+      <h2>Changes</h2>
+      <p>If this policy changes, the date at the top changes and important changes are shown in the app.</p>
+    </LegalPage>
+  );
+}

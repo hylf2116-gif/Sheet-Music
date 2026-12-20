@@ -40,6 +40,10 @@ export default function GuestSettings() {
           <p className="text-xs font-medium mt-4 mb-2" style={{ color: 'var(--t3)' }}>{t('Theme colour')}</p>
           <AccentPicker />
           <div className="mt-4"><CleanScoreToggle /></div>
+          <div className="mt-4 pt-3 flex gap-3 text-xs" style={{ borderTop: '1px solid var(--divider)', color: 'var(--t3)' }}>
+            <a href="/privacy" className="hover:underline">{t('Privacy')}</a>
+            <a href="/terms" className="hover:underline">{t('Terms')}</a>
+          </div>
         </div>
       )}
     </div>

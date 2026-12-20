@@ -23,6 +23,9 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Unino",
   description: "Real-time sheet music collaboration",
+  applicationName: "Unino",
+  // iPhone/iPad "Add to Home Screen": open full screen like an app
+  appleWebApp: { capable: true, title: "Unino", statusBarStyle: "black-translucent" },
 };
 
 // Phones/iPad: fit the device width, allow content under the notch (safe-area padding is added where needed).
@@ -30,6 +33,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  themeColor: "#17130f",
 };
 
 export default function RootLayout({

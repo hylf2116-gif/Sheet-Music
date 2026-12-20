@@ -337,6 +337,8 @@ export const ZH: Record<string, string> = {
   'Dynamics': '力度',
   'Articulation': '演奏法',
   'Slides': '滑音',
+  'Terms': '条款',
+  'Privacy': '隐私',
   'People': '成员',
   'People in the room': '房间里的人',
   'Everyone follows me': '全员跟随我',

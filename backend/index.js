@@ -89,6 +89,13 @@ function originAllowed(origin) {
 }
 const corsOrigin = (origin, cb) => cb(null, originAllowed(origin));
 app.use(cors({ origin: corsOrigin }));
+// Basic security headers: no MIME sniffing (an upload is never run as a web page), no framing by other sites.
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  next();
+});
 app.use(express.json({ limit: '1mb' }));
 
 const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(__dirname, 'data');
@@ -119,6 +126,16 @@ const createRoomLimit = rateLimit(60, 60 * 60 * 1000, 'Too many new rooms. Try a
 app.get('/health', (req, res) => res.json({ ok: true }));
 
 // Recursively verify all numeric values are finite (NaN serialises to null in JSON).
+// Size limits, so one client cannot fill the server's memory or disk with a giant mark.
+const MAX_SHAPES_PER_ROOM = 20000;
+function shapeSizeOk(obj) {
+  try {
+    if (JSON.stringify(obj).length > 200_000) return false;   // a very long pen stroke is ~50 KB
+    if (typeof obj.text === 'string' && obj.text.length > 2000) return false;
+    return true;
+  } catch { return false; }
+}
+
 function isValidChanges(obj) {
   if (obj == null || typeof obj !== 'object') return false;
   for (const v of Object.values(obj)) {
@@ -804,6 +821,7 @@ app.get('/omr/:roomId/musicxml', (req, res) => {
   const pdf = room && roomPdfFile(room);
   const dir = pdf && path.join(OMR_DIR, pdf.stem);
   const xmlFile = dir && path.join(dir, 'score.xml'), mxlFile = dir && path.join(dir, 'score.mxl');
+  if (!room) return res.status(404).json({ error: 'Room not found' });
   const name = (room.scoreName || 'score').replace(/[^\w\- ]+/g, '').trim() || 'score';
   if (xmlFile && fs.existsSync(xmlFile)) return res.download(xmlFile, `${name}.musicxml`);
   if (!mxlFile || !fs.existsSync(mxlFile)) return res.status(404).json({ error: 'No MusicXML available' });
@@ -993,6 +1011,20 @@ function emitMemberCount(roomId) {
 // ── Socket.IO ──────────────────────────────────────────────────────────────
 io.on('connection', (socket) => {
   let currentRoom = null;
+  // Security guard for every event:
+  // 1. An event about a room only counts in the room this socket joined. Host rights belong to
+  //    one room, so without this a host of room A could edit, clear or steer room B.
+  // 2. A simple flood limit per connection (a misbehaving client cannot swamp the server).
+  let evCount = 0, evWindow = Date.now();
+  socket.use(([event, payload], next) => {
+    const now = Date.now();
+    if (now - evWindow > 1000) { evWindow = now; evCount = 0; }
+    if (++evCount > 200) return; // over 200 events a second: drop
+    if (event === 'join-room') return next();
+    const rid = typeof payload === 'string' ? payload : (payload && typeof payload === 'object' ? payload.roomId : undefined);
+    if (rid !== undefined && rid !== currentRoom) return; // not the room this person is in
+    next();
+  });
   // Host status lives on socket.data so another host can give or take it (co-host, transfer).
   // socket.data.owner = joined with the room's host credentials (only owners can share or hand over).
   let clientIdForSocket = '';  // stable clientId for this socket session
@@ -1216,7 +1248,8 @@ io.on('connection', (socket) => {
     // Only sockets that joined this room may draw in it.
     if (!room || currentRoom !== roomId) return;
     if (!shape || typeof shape !== 'object' || typeof shape.id !== 'string' || !shape.id) return;
-    if (typeof shape.page !== 'number' || !isValidChanges(shape)) return;
+    if (typeof shape.page !== 'number' || !isValidChanges(shape) || !shapeSizeOk(shape)) return;
+    if (shape.id.length > 64 || room.shapes.length >= MAX_SHAPES_PER_ROOM) return;
     if (room.shapes.some((s) => s.id === shape.id)) return; // ignore duplicates
     // Students always own what they create. The host may keep another owner, because the
     // eraser and undo/redo re-create pieces of other people's strokes on their layers.
@@ -1275,12 +1308,14 @@ io.on('connection', (socket) => {
   socket.on('update-shape', ({ roomId, id, changes }) => {
     const room = rooms[roomId];
     if (!room) return;
-    if (!isValidChanges(changes)) return;
+    if (!isValidChanges(changes) || !shapeSizeOk(changes)) return;
     const shape = room.shapes.find((s) => s.id === id);
-    if (shape) {
-      const isOwner = shape.ownerId === clientIdForSocket;
-      if (!socket.data.isHost && !isOwner) return;
-    }
+    if (!shape) return;
+    const isOwner = shape.ownerId === clientIdForSocket;
+    if (!socket.data.isHost && !isOwner) return;
+    // A mark's identity and owner cannot be changed by an edit (no taking over someone else's marks).
+    const { id: _i, ownerId: _o, ...safe } = changes;
+    changes = safe;
     room.shapes = room.shapes.map((s) => (s.id === id ? { ...s, ...changes } : s));
     saveRooms();
     socket.to(roomId).emit('update-shape', { id, changes });
@@ -1478,6 +1513,31 @@ io.on('connection', (socket) => {
     delete socketNames[socket.id];
     delete socketClientId[socket.id];
   });
+});
+
+// ── Backups ──────────────────────────────────────────────────────────────
+// Every 6 hours (and at start): a copy of rooms.json (all rooms, marks, chat) in DATA_DIR/backups,
+// keeping the last 28 (one week). This protects against a bad write or a mistaken delete.
+// For a copy off the server, set ADMIN_TOKEN and download GET /admin/backup?token=... now and then.
+const BACKUP_DIR = path.join(DATA_DIR, 'backups');
+function backupRooms() {
+  try {
+    if (!fs.existsSync(ROOMS_FILE)) return;
+    fs.mkdirSync(BACKUP_DIR, { recursive: true });
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    fs.copyFileSync(ROOMS_FILE, path.join(BACKUP_DIR, `rooms-${stamp}.json`));
+    const old = fs.readdirSync(BACKUP_DIR).filter((f) => f.startsWith('rooms-')).sort();
+    for (const f of old.slice(0, Math.max(0, old.length - 28))) fs.rmSync(path.join(BACKUP_DIR, f), { force: true });
+  } catch (err) { console.error('Backup failed:', err.message); }
+}
+setTimeout(backupRooms, 30_000);
+setInterval(backupRooms, 6 * 60 * 60 * 1000).unref();
+
+app.get('/admin/backup', (req, res) => {
+  const token = process.env.ADMIN_TOKEN;
+  const given = String(req.query.token || req.get('x-admin-token') || '');
+  if (!token || token.length < 24 || !safeCompareHash(hashToken(given), hashToken(token))) return res.status(404).end();
+  res.download(ROOMS_FILE, `unino-rooms-${new Date().toISOString().slice(0, 10)}.json`);
 });
 
 server.listen(PORT, () => {
