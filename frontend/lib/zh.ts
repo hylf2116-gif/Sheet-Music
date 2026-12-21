@@ -800,4 +800,7 @@ export const ZH: Record<string, string> = {
   'Zoom out': '缩小谱子',
   'Fit width': '适合宽度',
   'Pick one, then tap the score': '选一个，再点谱子放上去',
+  'Playback': '播放',
+  'Show playback': '显示播放栏',
+  'Hide playback': '隐藏播放栏',
 };

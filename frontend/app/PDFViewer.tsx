@@ -1405,6 +1405,7 @@ export default function PDFViewer({
       const hl = s.highlighter ? { strokeOpacity: s.opacity ?? 0.4, mixBlendMode: 'multiply' as const } : {};
       return <path key={s.id} d={smoothPath(s.points)} fill="none" stroke={s.color} {...stroke}
         strokeOpacity={hl.strokeOpacity} strokeLinecap="round" strokeLinejoin="round"
+        className={s.highlighter ? 'hl-mark' : undefined}
         style={{ ...glow, mixBlendMode: hl.mixBlendMode }} onClick={() => onShapeClick(s.id)} />;
     }
     if (s.type === 'text') {
@@ -1614,6 +1615,7 @@ export default function PDFViewer({
                   <path d={smoothPath(currentPoints)} fill="none" stroke={color}
                     strokeWidth={strokeWidth} vectorEffect="non-scaling-stroke"
                     strokeOpacity={activeTool === 'highlight' ? highlighterOpacity : undefined}
+                    className={activeTool === 'highlight' ? 'hl-mark' : undefined}
                     style={activeTool === 'highlight' ? { mixBlendMode: 'multiply' } : undefined}
                     strokeLinecap="round" strokeLinejoin="round" />
                 )}

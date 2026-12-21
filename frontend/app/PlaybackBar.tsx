@@ -332,19 +332,19 @@ export default function PlaybackBar({ roomId, ready, version, partial, imported,
   const sendSync = (on = shareSync) => {
     const p = playerRef.current;
     if (!isHost || !onSyncOut || !p) return;
-    onSyncOut({ playing: p.playing, t: p.currentTime(), tempo: p.tempo, on });
+    onSyncOut({ playing: p.playing, t: p.playing ? p.heardPos() : p.currentTime(), tempo: p.tempo, on });
   };
   const sendSyncRef = useRef(sendSync);
   // eslint-disable-next-line react-hooks/refs -- the timers always call the latest version
   sendSyncRef.current = sendSync;
-  // teacher: send on every change, and every 2 s while playing (keeps students in step)
+  // teacher: send on every change, and every second while playing (keeps students in step)
   useEffect(() => {
     if (!isHost || !shareSync) return;
     sendSyncRef.current(true);
     if (!playing) return;
     // the sounds may still be loading when Play is pressed: send again as soon as it really plays
     const first = setInterval(() => { if (playerRef.current?.playing) { sendSyncRef.current(true); clearInterval(first); } }, 100);
-    const id = setInterval(() => sendSyncRef.current(true), 2000);
+    const id = setInterval(() => sendSyncRef.current(true), 1000);
     return () => { clearInterval(first); clearInterval(id); };
   }, [isHost, shareSync, playing, tempo, fromBar]);
   // student: stop the teacher's playback when they stop following
@@ -353,17 +353,23 @@ export default function PlaybackBar({ roomId, ready, version, partial, imported,
     const p = playerRef.current;
     if (p?.playing) { p.stop(); setPlaying(false); } // eslint-disable-line react-hooks/set-state-in-effect
   }, [followSync, isHost]);
-  // student: follow
+  // student: follow. Compare what each side hears; a small gap is ignored, a bigger one restarts
+  // at the teacher's place (taken at the moment the sound really starts, network delay included).
+  const syncStartRef = useRef(0);
   useEffect(() => {
     const p = playerRef.current;
     if (isHost || !syncIn || !followSync || !p || !score) return;
     if (!syncIn.on) return;
-    const late = (performance.now() - syncIn.received) / 1000;
     if (syncIn.tempo && Math.round(syncIn.tempo) !== tempo) setTempo(Math.round(syncIn.tempo)); // eslint-disable-line react-hooks/set-state-in-effect
     if (syncIn.playing) {
-      // where the teacher is now: their position plus the time the message took, at their speed
-      const target = syncIn.t + late * p.speedFor(syncIn.tempo || p.tempo);
-      if (!p.playing || Math.abs(p.currentTime() - target) > 0.35) { p.tempo = Math.round(syncIn.tempo) || p.tempo; void p.play(target); }
+      const msg = syncIn;
+      const target = () => msg.t + ((performance.now() - msg.received) / 1000) * p.speedFor(msg.tempo || p.tempo);
+      const starting = performance.now() - syncStartRef.current < 1000; // a restart is loading or just began
+      if (!starting && (!p.playing || Math.abs(p.heardPos() - target()) > 0.12)) {
+        syncStartRef.current = Infinity; // loading the sounds
+        p.tempo = Math.round(msg.tempo) || p.tempo;
+        void p.play(0, target).then(() => { syncStartRef.current = performance.now(); });
+      }
       setPlaying(true); // eslint-disable-line react-hooks/set-state-in-effect
     } else if (p.playing) {
       p.stop(); setPlaying(false); setResumeAt(syncIn.t); // eslint-disable-line react-hooks/set-state-in-effect

@@ -62,6 +62,25 @@ type HistoryOp =
 let chimeCtx: AudioContext | null = null;
 const socket = io(BACKEND_URL, { transports: ['websocket', 'polling'] });
 
+// Server clock offset (server ms - local ms), measured with a few quick pings; the one with the
+// shortest round trip wins. Synced playback uses it to know how long a message was on the way.
+let clockOffset = 0, clockRtt = Infinity;
+function measureClock(times = 6) {
+  for (let i = 0; i < times; i++) {
+    setTimeout(() => {
+      const t0 = Date.now();
+      socket.timeout(3000).emit('clock', (err: unknown, server: number) => {
+        if (err || typeof server !== 'number') return;
+        const t1 = Date.now(), rtt = t1 - t0;
+        if (rtt <= clockRtt) { clockRtt = rtt; clockOffset = server - (t0 + t1) / 2; }
+      });
+    }, i * 250);
+  }
+}
+socket.on('connect', () => { clockRtt = Infinity; measureClock(); });
+if (typeof window !== 'undefined') setInterval(() => { clockRtt = Infinity; measureClock(4); }, 60000);
+const serverNow = () => Date.now() + clockOffset;
+
 // Offline edits. While the connection is down, socket.io keeps emits in a buffer and sends
 // them the moment it reconnects, before our 'connect' handler can re-join the room, so the
 // server would drop them. We take them out of the buffer when the transport reopens and send
@@ -558,6 +577,10 @@ export default function Home() {
   const [nickname, setNickname] = useState('');
   const [nicknameMap, setNicknameMap] = useState<Record<string, string>>({});
   // Synced playback: the teacher's player state (students) and how to send it (teacher)
+  // The playback bar can be tucked away (remembered on this device)
+  const [playbarHidden, setPlaybarHidden] = useState(false);
+  useEffect(() => { try { if (localStorage.getItem('unino_playbar_hidden') === '1') setPlaybarHidden(true); } catch {} }, []); // eslint-disable-line react-hooks/set-state-in-effect
+  const togglePlaybarHidden = () => setPlaybarHidden(h => { try { localStorage.setItem('unino_playbar_hidden', h ? '0' : '1'); } catch {} return !h; });
   const [playbackSync, setPlaybackSync] = useState<{ playing: boolean; t: number; tempo: number; on: boolean; received: number } | null>(null);
   // Host only: who is in the room right now (names), from the server
   const [members, setMembers] = useState<{ id: string; name: string; host: boolean; coHost?: boolean; following?: boolean; hand?: boolean }[]>([]);
@@ -1083,7 +1106,11 @@ export default function Home() {
       if (followRef.current) setRemoteScrollPosition(ratio);
     });
     socket.on('room-members-count', (count: number) => setParticipantCount(count));
-    socket.on('playback-sync', (msg: { playing: boolean; t: number; tempo: number; on: boolean }) => setPlaybackSync({ ...msg, received: performance.now() }));
+    socket.on('playback-sync', (msg: { playing: boolean; t: number; tempo: number; on: boolean; at?: number }) => {
+      // how long ago the teacher read this position (network delay included), from the shared clock
+      const ago = typeof msg.at === 'number' ? Math.min(3000, Math.max(0, serverNow() - msg.at)) : 0;
+      setPlaybackSync({ ...msg, received: performance.now() - ago });
+    });
     socket.on('room-members', (list: { id: string; name: string; host: boolean }[]) => setMembers(Array.isArray(list) ? list : []));
     socket.on('metronome-update', (state: MetronomeState) => setRemoteMetronomeState(state));
 
@@ -2446,7 +2473,20 @@ export default function Home() {
 
       {/* Playback of the recognized score (above the page bar) */}
       {roomId && (isHost || omrState?.imported || omrState?.status === 'running' || (omrState?.hasMusicXml && (omrState.status === 'done' || omrState.partial))) && (
-        <div className="fixed left-1/2 -translate-x-1/2 z-40" style={{ bottom: 72, maxWidth: isNarrow ? 'calc(100vw - 16px)' : 'calc(100vw - 150px)' }}>
+        <>
+        {/* Hidden playback bar: a small pill brings it back (it keeps playing while hidden) */}
+        {playbarHidden && (
+          <button onClick={togglePlaybarHidden} className="cp-glass cp-solid fixed left-1/2 -translate-x-1/2 z-40 flex items-center gap-1.5 h-8 px-3.5 rounded-full text-[12px] font-medium"
+            style={{ bottom: 72 }} title={t('Show playback')} aria-label={t('Show playback')}>
+            <Glyph name="play" size={12} /> {t('Playback')}
+          </button>
+        )}
+        <div className="fixed left-1/2 -translate-x-1/2 z-40" style={{ bottom: 72, maxWidth: isNarrow ? 'calc(100vw - 16px)' : 'calc(100vw - 150px)', display: playbarHidden ? 'none' : undefined }}>
+          {/* Tuck the bar away */}
+          <button onClick={togglePlaybarHidden} className="cp-glass cp-solid absolute left-1/2 -translate-x-1/2 -top-3 z-10 flex items-center justify-center w-10 h-5 rounded-full opacity-70 hover:opacity-100"
+            title={t('Hide playback')} aria-label={t('Hide playback')}>
+            <Glyph name="caret" size={13} />
+          </button>
           <PlaybackBar roomId={roomId}
             ready={!!omrState?.hasMusicXml && (omrState.status === 'done' || !!omrState.partial)}
             version={`${omrState?.status}:${omrState?.measureCount ?? 0}`}
@@ -2468,8 +2508,9 @@ export default function Home() {
             onOpenBars={() => setOmrOpen(true)}
             syncIn={playbackSync}
             follow={followTeacher || lead}
-            onSyncOut={msg => { if (roomIdRef.current) socket.emit('playback-sync', { roomId: roomIdRef.current, ...msg }); }} />
+            onSyncOut={msg => { if (roomIdRef.current) socket.emit('playback-sync', { roomId: roomIdRef.current, ...msg, at: serverNow() }); }} />
         </div>
+        </>
       )}
 
       {/* Follow the teacher (students only) */}

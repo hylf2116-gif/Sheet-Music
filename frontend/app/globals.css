@@ -533,4 +533,7 @@ html.ui-idle .q-bottom-extra { opacity: 0; max-width: 0 !important; padding: 0 !
   [data-theme="dark"] .score-paper { box-shadow: 0 0 0 1px rgba(255,255,255,0.05), 0 12px 40px -12px rgba(0,0,0,0.6); }
   /* dark mode: black ink becomes soft white ink */
   [data-theme="dark"] .score-ink { filter: invert(1) brightness(0.9); }
+  /* Highlighter on the dark clean page: "multiply" would vanish into the dark paper, so it is
+     lightened onto it instead and made a little stronger. */
+  [data-theme="dark"] .score-paper.is-clean .hl-mark { mix-blend-mode: screen !important; stroke-opacity: 0.55; }
 }

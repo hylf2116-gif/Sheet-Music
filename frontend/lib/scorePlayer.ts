@@ -207,8 +207,11 @@ export class ScorePlayer {
     return this.partSounds[part] ?? (this.instrument === 'auto' ? soundForPart(this.score, part) : this.instrument);
   }
 
-  /** Start from a performance time (seconds). Loads the recordings first if needed. */
-  async play(fromT = 0) {
+  /** Start from a performance time (seconds). Loads the recordings first if needed.
+   *  follow: for synced playback, returns where the leader is heard right now; the start point is
+   *  taken at the last moment (after loading) and moved ahead by this device's own output delay,
+   *  so both sides hear the same note at the same time. No count-in then. */
+  async play(fromT = 0, follow?: () => number) {
     this.stop();
     const run = ++this.run;              // a newer play/stop cancels this one
     this.startT = fromT;
@@ -225,10 +228,14 @@ export class ScorePlayer {
       this.onLoading(false);
     }
     if (run !== this.run) return;        // stopped (or restarted) while the sounds were loading
+    if (follow) {
+      const lag = (ctx.outputLatency || 0) + (ctx.baseLatency || 0);
+      fromT = Math.max(0, follow() + (0.08 + lag) * this.speed);
+    }
     this.playing = true;
     this.startT = fromT;
     this.startTime = ctx.currentTime + 0.08;
-    if (this.countIn) this.startTime += this.clickBar(this.startTime, fromT);
+    if (this.countIn && !follow) this.startTime += this.clickBar(this.startTime, fromT);
     this.musicStart = this.startTime;
     this.nextIndex = this.perf.notes.findIndex(n => n.t >= fromT - 1e-6);
     if (this.nextIndex < 0) this.nextIndex = this.perf.notes.length;
@@ -265,6 +272,9 @@ export class ScorePlayer {
     }
     return beats * beatSec;
   }
+
+  /** Position the listener hears now, in performance seconds (for synced playback). */
+  heardPos(): number { return this.heardTime(); }
 
   /** What the listener hears now (audio output delay taken off), for drawing. */
   private heardTime(): number {

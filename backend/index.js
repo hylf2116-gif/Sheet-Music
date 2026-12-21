@@ -1029,6 +1029,10 @@ io.on('connection', (socket) => {
   // socket.data.owner = joined with the room's host credentials (only owners can share or hand over).
   let clientIdForSocket = '';  // stable clientId for this socket session
 
+  // Clock check: clients compare their clock with the server's so synced playback can take the
+  // network delay into account (the reply carries the server time in ms).
+  socket.on('clock', (cb) => { if (typeof cb === 'function') cb(Date.now()); });
+
   socket.on('join-room', async (data) => {
     const roomId = typeof data === 'string' ? data : data?.roomId;
     const rawNick = typeof data === 'object' && data ? (data.nickname ?? '') : '';
@@ -1401,7 +1405,10 @@ io.on('connection', (socket) => {
     if (!rooms[roomId] || currentRoom !== roomId) return;
     const t = Number(msg.t), tempo = Number(msg.tempo);
     if (!Number.isFinite(t) || !Number.isFinite(tempo)) return;
-    socket.to(roomId).emit('playback-sync', { playing: !!msg.playing, t, tempo, on: msg.on !== false });
+    // at = when the teacher read the position, in server time (ms); fall back to now
+    const at = Number(msg.at), now = Date.now();
+    const sent = Number.isFinite(at) && Math.abs(now - at) < 5000 ? at : now;
+    socket.to(roomId).emit('playback-sync', { playing: !!msg.playing, t, tempo, on: msg.on !== false, at: sent });
   });
 
   socket.on('chat-message', ({ roomId, text, senderName }) => {
