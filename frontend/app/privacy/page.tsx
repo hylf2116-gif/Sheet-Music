@@ -48,7 +48,7 @@ export default function Privacy() {
         teacher who has agreed to this policy. Students do not need an account or an email address.</p>
 
       <h2>Your choices</h2>
-      <p>You can ask to see, correct or delete data about you by writing to <b>[contact email]</b>. We answer within 30 days.</p>
+      <p>You can ask to see, correct or delete data about you by writing to <b>hfunino2026@gmail.com</b>. We answer within 30 days.</p>
 
       <h2>Changes</h2>
       <p>If this policy changes, the date at the top changes and important changes are shown in the app.</p>

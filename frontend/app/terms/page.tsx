@@ -30,7 +30,7 @@ export default function Terms() {
         never be unavailable or lose data, so keep your own copy of important scores (Export PDF).</p>
 
       <h2>Contact</h2>
-      <p><b>[operator name]</b>, <b>[contact email]</b>.</p>
+      <p><b>Harry F</b>, <b>hfunino2026@gmail.com</b>.</p>
     </LegalPage>
   );
 }
