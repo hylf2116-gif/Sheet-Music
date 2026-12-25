@@ -18,10 +18,13 @@ import numpy as np
 import pypdfium2 as pdfium
 
 from homr import main as hm
+from homr import staff_parsing as hsp
+from homr.model import MultiStaff
 from homr.music_xml_generator import XmlGeneratorArguments, generate_xml
 from homr.staff_parsing import parse_staffs
 from homr.system_repair import repair_systems
 from homr.transformer.configs import Config
+from homr.transformer.vocabulary import EncodedSymbol
 
 DPI = 300
 
@@ -121,7 +124,7 @@ def choose(cands, est):
     return out[::-1]
 
 
-def measure_boxes(multi_staffs, voices, to_input, gray):
+def measure_boxes(multi_staffs, voices, to_input, gray, voted=None):
     """One box per bar. The AI says how many bars each system has; the bar lines printed on
     the page say where they are (found in the image). AI positions only break ties."""
     height, width = gray.shape
@@ -139,6 +142,8 @@ def measure_boxes(multi_staffs, voices, to_input, gray):
             has_notes = True
     if bars or has_notes:
         systems.append((bars + (1 if has_notes else 0), xs))
+    if voted:
+        systems = voted   # full score: what the parts agreed on, not just the top one
 
     boxes, staff_h, checks = [], [], []
     for row, (n, bar_xs) in zip(multi_staffs, systems):
@@ -147,6 +152,9 @@ def measure_boxes(multi_staffs, voices, to_input, gray):
         top, bottom = row.staffs[0], row.staffs[-1]
         x0, y0 = to_input((float(top.min_x), float(top.min_y)))
         x1, y1 = to_input((float(top.max_x), float(bottom.max_y)))
+        if len(row.staffs) >= FULL_SCORE_STAVES:   # one badly cut staff must not set the edges
+            x0, _ = to_input((float(np.median([q.min_x for q in row.staffs])), 0.0))
+            x1, _ = to_input((float(np.median([q.max_x for q in row.staffs])), 0.0))
         _, sy1 = to_input((0.0, float(top.max_y)))
         staff_h.append((sy1 - y0) / height)
         unit = (sy1 - y0) / 4
@@ -251,21 +259,222 @@ def fit_box_count(boxes, want):
     return boxes
 
 
+# -- Full scores (band, orchestra) ------------------------------------------------
+# homr joins staves into a system by the marks between them, and misses some when the staves are
+# small (a percussion line, a gap between instrument families). It then reads every staff as a
+# line of its own and counts each bar once per instrument. These helpers fix that. They only act
+# on systems with many staves, so solo, piano and quartet scores are read exactly as before.
+FULL_SCORE_STAVES = 5
+
+
+def joined_at_left(gray, upper, lower, to_input):
+    """True if one printed line at the left edge runs through the whole gap between two staves."""
+    ux, uy = to_input((float(upper.min_x), float(upper.max_y)))
+    lx, ly = to_input((float(lower.min_x), float(lower.min_y)))
+    _, utop = to_input((float(upper.min_x), float(upper.min_y)))
+    unit = max(3.0, (uy - utop) / 4)
+    ya, yb = int(uy + 0.3 * unit), int(ly - 0.3 * unit)
+    x0, x1 = max(0, int(min(ux, lx) - 3 * unit)), min(gray.shape[1], int(max(ux, lx) + 2 * unit))
+    if yb - ya < unit or x1 <= x0:
+        return False
+    dark = gray[ya:yb, x0:x1] < 150
+    # a scan can lean a little: a pixel also counts when a direct neighbour is dark
+    wide = dark.copy()
+    wide[:, 1:] |= dark[:, :-1]
+    wide[:, :-1] |= dark[:, 1:]
+    return bool(wide.mean(axis=0).max() >= 0.95)
+
+
+def join_full_score(multi_staffs, to_input, gray):
+    """Put staves joined by the printed left line into one system. Returns (systems, changed)."""
+    rows = sorted(multi_staffs, key=lambda r: r.staffs[0].min_y)
+    out = []
+    for row in rows:
+        if out and joined_at_left(gray, out[-1].staffs[-1], row.staffs[0], to_input):
+            out[-1] = MultiStaff(out[-1].staffs + row.staffs, out[-1].connections + row.connections)
+        else:
+            out.append(row)
+    if len(out) == len(rows) or max(len(r.staffs) for r in out) < FULL_SCORE_STAVES:
+        return multi_staffs, False
+    sys.stderr.write(f"full score: systems {[len(r.staffs) for r in rows]} joined to {[len(r.staffs) for r in out]}\n")
+    return out, True
+
+
+_assign_parts = hsp._assign_parts
+
+
+def assign_parts(staffs):
+    """homr gives up when a system hides some staves and it can't tell which ones. In a full score
+    a guess is far better: keep the order and line the staves up from the bottom (the strings or
+    low parts are nearly always printed)."""
+    result = _assign_parts(staffs)
+    size = max(len(r.staffs) for r in staffs)
+    if result is not None or size < FULL_SCORE_STAVES:
+        return result
+    layout = next(hsp._layout(r) for r in staffs if len(r.staffs) == size)
+    result = []
+    for row in staffs:
+        kinds, slots, j = hsp._layout(row), [], size - 1
+        for i in range(len(kinds) - 1, -1, -1):
+            while j > i and layout[j] != kinds[i]:
+                j -= 1
+            slots.append(j)
+            j -= 1
+        if min(slots) < 0:
+            return None
+        result.append(tuple(reversed(slots)))
+    return result
+
+
+hsp._assign_parts = assign_parts
+
+
+def missed_staves(row, to_input, gray):
+    """Places (index in the system) where a staff is printed but was not detected: a gap that holds
+    five long horizontal lines. Without this, every part below it would get its neighbour's notes."""
+    out, w = [], gray.shape[1]
+    for k, (a, b) in enumerate(zip(row.staffs, row.staffs[1:])):
+        x0, ya = to_input((float(max(a.min_x, b.min_x)), float(a.max_y)))
+        x1, yb = to_input((float(min(a.max_x, b.max_x)), float(b.min_y)))
+        _, yt = to_input((0.0, float(a.min_y)))
+        unit = max(3.0, (ya - yt) / 4)
+        y0, y1 = int(ya + unit), int(yb - unit)
+        if y1 - y0 < 4 * unit or x1 - x0 < w * 0.2:
+            continue
+        rows = (gray[y0:y1, int(x0):int(x1)] < 150).mean(axis=1) > 0.6
+        lines = int(rows[0]) + int(np.sum(rows[1:] & ~rows[:-1]))
+        out += [k + 1] * (lines // 5)
+    return out
+
+
+def is_music(sym):
+    return sym.rhythm.startswith(("note", "rest")) or sym.rhythm == "measureRest"
+
+
+def split_bars(symbols):
+    """One line of one part as bars: [(symbols with the closing bar line, x of that line or None)]."""
+    bars, cur, music = [], [], False
+    for s in symbols:
+        multi = s.rhythm.startswith("rest_") and s.rhythm.endswith("m")
+        # a "rest for n bars" sign can't be right in a full score: other parts play there
+        cur.append(EncodedSymbol("measureRest", position="upper") if multi else s)
+        music = music or is_music(s)
+        if is_bar(s.rhythm) and music:
+            bars.append((cur, s.image_coordinates[0] if s.image_coordinates else None))
+            cur, music = [], False
+    if music:
+        bars.append((cur + [EncodedSymbol("barline")], None))
+    return bars
+
+
+def vote_bars(multi_staffs, voices):
+    """All parts of a full score have the same bars in a system. Take the count most parts agree
+    on and correct the others, so one misread part can't shift the rest. Returns the corrected voices
+    and, per system, (bars, x of the bar lines between them)."""
+    lines = []
+    for v in voices:
+        rows, cur = [], []
+        for s in v:
+            if s.rhythm == "newline":
+                rows.append(cur)
+                cur = []
+            else:
+                cur.append(s)
+        if cur:
+            rows.append(cur)
+        lines.append(rows)
+    n_sys = len(multi_staffs)
+    # a part whose staff gave nothing has fewer lines: we can't tell which, so it rests on this page
+    lines = [r if len(r) == n_sys else [[] for _ in range(n_sys)] for r in lines]
+    both = [any(s.position == "lower" for row in r for s in row) for r in lines]
+    counts = []
+    for k in range(n_sys):
+        split = [split_bars(r[k]) for r in lines]
+        tally = {}
+        for b in split:
+            if b:
+                tally[len(b)] = tally.get(len(b), 0) + 1
+        if not tally:
+            counts.append((0, []))
+            continue
+        want = max(tally, key=lambda n: (tally[n], n == len(split[0])))
+        # where the agreed bar lines are: the middle value over the parts that have the right count
+        good = [[x for _, x in b[:-1]] for b in split if len(b) == want]
+        good = [g for g in good if all(x is not None for x in g)]
+        at = [float(np.median(c)) for c in zip(*good)] if good else []
+        counts.append((want, at + [None] * (want - 1 - len(at))))
+        for i, b in enumerate(split):
+            if len(b) != want:
+                b = fit_bars(b, want, at, both[i])
+            row = [s for syms, _ in b for s in syms]
+            lines[i][k] = row
+        sys.stderr.write(f"full score: system {k + 1} has {want} bars ({tally})\n")
+    out = []
+    for rows in lines:
+        v = []
+        for row in rows:
+            v.extend(row)
+            v.append(EncodedSymbol("newline"))
+        out.append(v)
+    return out, counts
+
+
+def rest_bar(both):
+    bar = [EncodedSymbol("measureRest", position="upper")]
+    if both:
+        bar += [EncodedSymbol("chord"), EncodedSymbol("measureRest", position="lower")]
+    return bar + [EncodedSymbol("barline")]
+
+
+def fit_bars(bars, want, at, both):
+    """Give one part `want` bars: sort its bars into the agreed places by their bar lines."""
+    slots = [[] for _ in range(want)]
+    for i, (syms, x) in enumerate(bars):
+        if i == len(bars) - 1:
+            k = want - 1
+        elif x is not None and at:
+            k = min(range(len(at)), key=lambda j: abs(at[j] - x))
+        else:
+            k = min(i, want - 1)
+        slots[k].append(syms)
+    out = []
+    for group in slots:
+        if not group:
+            out.append((rest_bar(both), None))
+            continue
+        # several bars in one place: a stem was taken for a bar line, so drop the lines in between
+        merged = [s for g in group[:-1] for s in g if not is_bar(s.rhythm)] + group[-1]
+        out.append((merged, None))
+    return out
+
+
 def recognize_page(png_path, gray):
     cfg = config()
     multi_staffs, image, debug, _title, _n, to_input = hm.detect_staffs_in_image(png_path, cfg)
-    multi_staffs = repair_systems(debug, multi_staffs)
+    multi_staffs, joined = join_full_score(multi_staffs, to_input, gray)
+    if not joined:
+        multi_staffs = repair_systems(debug, multi_staffs)
     tcfg = Config()
     tcfg.use_gpu_inference = False
     voices = parse_staffs(debug, multi_staffs, image, config=tcfg, page_to_input_image=to_input)
-    boxes, staff_height = measure_boxes(multi_staffs, voices, to_input, gray)
+    voted = None
+    if min(len(r.staffs) for r in multi_staffs) >= FULL_SCORE_STAVES:
+        voices, voted = vote_bars(multi_staffs, voices)
+    boxes, staff_height = measure_boxes(multi_staffs, voices, to_input, gray, voted)
+    missed = missed_staves(multi_staffs[0], to_input, gray) if voted and len(multi_staffs) == 1 else []
+    for k in reversed(missed):   # a printed staff that was not read: its part rests here
+        rests = [s for _ in range(voted[0][0]) for s in rest_bar(False)]
+        voices.insert(k, rests + [EncodedSymbol("newline")])
+    if missed:
+        sys.stderr.write(f"full score: staves not read, left as rests: {missed}\n")
     root = generate_xml(XmlGeneratorArguments(), voices, "")
     xml = ET.tostring(root, encoding="unicode")
     # The boxes must match the bars in the MusicXML one to one (highlighting depends on it).
     part = root.find("part")
     want = len(part.findall("measure")) if part is not None else len(boxes)
     boxes = fit_box_count(boxes, want)
-    labels = part_labels(multi_staffs, to_input, gray, len(root.findall("part")))
+    n_parts = len(root.findall("part"))
+    labels = [""] * n_parts if missed else part_labels(multi_staffs, to_input, gray, n_parts)
     try:
         debug.clean_debug_files_from_previous_runs()
     except Exception:

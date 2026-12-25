@@ -713,7 +713,9 @@ function autoStartOmr(room) {
 // Same PDF recognized before (e.g. the same score in another room): reuse that result at once.
 // Results are indexed by the file's content hash in data/omr/_by-hash/<sha256> (holds the stem).
 const RESULT_FILES = ['measures.json', 'score.mxl', 'score.xml'];
-function pdfHash(file) { return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); }
+// The prefix changes when recognition gets better, so uploading a PDF again reads it afresh.
+const OMR_RESULT_VERSION = 'v2-';
+function pdfHash(file) { return OMR_RESULT_VERSION + crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); }
 function reuseEarlierResult(pdf, outDir, hash) {
   try {
     const idx = path.join(OMR_DIR, '_by-hash', hash);

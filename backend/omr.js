@@ -355,8 +355,9 @@ function homrPages(pdfPath, workDir, first, last, onPage, timeoutMs) {
  * split over a few processes. Resolves with { pages, measureCount, xml } in the measures.json
  * format; onPartial gets the same shape for pages 1..k as soon as they are ready in order.
  * Throws if any page fails (the caller then falls back to Audiveris).
+ * Time limit 90 min: one page of a 20-stave band score takes 1-2 minutes, more on a small server.
  */
-async function runHomr(pdfPath, workDir, { onProgress, onPartial, timeoutMs = 30 * 60 * 1000 } = {}) {
+async function runHomr(pdfPath, workDir, { onProgress, onPartial, timeoutMs = 90 * 60 * 1000 } = {}) {
   let pages = 1;
   try { pages = await pdfPageCount(pdfPath); } catch {}
   fs.mkdirSync(workDir, { recursive: true });
@@ -429,6 +430,7 @@ function homrParallel() {
 function joinHomrPages(got, pages, partial) {
   const out = [], xmls = [];
   let n = 0;
+  if (!partial || got.size === pages) pages = lastScorePage(got, pages);
   for (let k = 1; k <= pages; k++) {
     const p = got.get(k);
     if (!p) { if (partial) break; continue; }
@@ -456,6 +458,27 @@ function joinHomrPages(got, pages, partial) {
     });
   }
   return { pages: out, measureCount: n, xml };
+}
+
+const FULL_SCORE_PARTS = 5;
+const partCount = (p) => (p?.xml?.match(/<score-part\b/g) || []).length;
+
+/**
+ * A band or orchestra PDF often holds the full score and then every player's own part. Those pages
+ * are the same bars again: added on, they would be numbered (and played) as more music.
+ * Returns the last page of the score itself (= pages when there are no such part pages).
+ */
+function lastScorePage(got, pages) {
+  let last = 0;
+  for (let k = 1; k <= pages; k++) if (partCount(got.get(k)) >= FULL_SCORE_PARTS) last = k;
+  if (!last) return pages;
+  let parts = 0;
+  for (let k = last + 1; k <= pages; k++) {
+    const n = partCount(got.get(k));
+    if (n > 2) return pages;
+    if (n) parts++;
+  }
+  return parts >= 2 ? last : pages;
 }
 
 /**
@@ -488,6 +511,9 @@ function joinPageParts(xmls) {
     const slot = new Array(page.length).fill(-1);
     const used = new Set();
     const hasBass = (c) => c.includes('F');
+    // A full score keeps its order on every page: with the same number of parts, order is safest
+    // (one misread clef must not swap two instruments).
+    if (page.length === count && count >= FULL_SCORE_PARTS) page.forEach((p, k) => { slot[k] = k; used.add(k); });
     for (const same of [
       (bp, p) => bp.clefs && bp.clefs === p.clefs && (page.length === count || bp.name === p.name || baseParts.filter((x) => x.clefs === p.clefs).length === 1),
       (bp, p) => hasBass(bp.clefs) === hasBass(p.clefs) && baseParts.filter((x) => hasBass(x.clefs) === hasBass(p.clefs)).length === 1,
