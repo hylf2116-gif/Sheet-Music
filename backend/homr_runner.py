@@ -19,12 +19,13 @@ import pypdfium2 as pdfium
 
 from homr import main as hm
 from homr import staff_parsing as hsp
-from homr.model import MultiStaff
+from homr.model import MultiStaff, Staff, StaffPoint
 from homr.music_xml_generator import XmlGeneratorArguments, generate_xml
 from homr.staff_parsing import parse_staffs
 from homr.system_repair import repair_systems
 from homr.transformer.configs import Config
 from homr.transformer.vocabulary import EncodedSymbol
+from homr.transformer.vocabulary import empty as EMPTY
 
 DPI = 300
 
@@ -448,15 +449,162 @@ def fit_bars(bars, want, at, both):
     return out
 
 
+# -- Clefs ---------------------------------------------------------------------------
+# A wrong clef moves every note of the line. Two causes, both checked against the printed page:
+# the staff was found only from the time signature on (its clef was cut off, so homr guessed),
+# or an alto clef was taken for a tenor clef.
+
+def printed_left_end(gray, x, ys, unit):
+    """Follow the printed staff lines to the left from x. Returns where they end."""
+    tol, step = max(1, int(round(0.25 * unit))), max(4, int(unit))
+    x = int(x)
+    while x - step >= 0:
+        on = 0
+        for y in ys:
+            a = max(0, int(round(y)) - tol)
+            on += bool((gray[a:int(round(y)) + tol + 1, x - step:x] < 150).any(axis=0).mean() > 0.9)
+        if on < len(ys) * 0.8:
+            break
+        x -= step
+    return x
+
+
+def fit_lines(gray, x0, x1, ys, unit):
+    """The five printed lines near ys between x0 and x1, or None. homr's guess can be a little off."""
+    x0, x1 = max(0, int(x0)), int(x1)
+    pad = int(2 * unit)
+    y0 = max(0, int(ys[0]) - pad)
+    dark = (gray[y0:int(ys[4]) + pad, x0:x1] < 150)
+    if dark.shape[0] < 5 * unit or dark.shape[1] < 2:
+        return None
+    rows = dark.mean(axis=1)
+    rows = np.maximum(rows, np.maximum(np.append(rows[1:], 0), np.insert(rows[:-1], 0, 0)))   # +-1 pixel
+    best, at = 0.0, None
+    for gap in np.arange(0.8 * unit, 1.2 * unit, 0.1):
+        for top in np.arange(0, len(rows) - 4 * gap - 1, 0.5):
+            line = top + gap * np.arange(5)
+            score = rows[np.round(line).astype(int)]
+            if score.min() > 0.8 and score.mean() - 0.002 * abs(y0 + top - ys[0]) > best:
+                best, at = score.mean() - 0.002 * abs(y0 + top - ys[0]), y0 + line
+    return at
+
+
+def extend_cut_staves(multi_staffs, to_input, gray):
+    """A staff found too far to the right starts again where its printed lines start."""
+    for row in multi_staffs:
+        for i, st in enumerate(row.staffs):
+            first = st.grid[0]
+            if len(first.y) != 5:
+                continue
+            pts = [to_input((float(first.x), float(y))) for y in first.y]
+            x, unit = pts[0][0], max(3.0, (pts[4][1] - pts[0][1]) / 4)
+            ys = fit_lines(gray, x - 3 * unit, x + 3 * unit, [p[1] for p in pts], unit)
+            if ys is None:
+                continue
+            unit = (ys[4] - ys[0]) / 4
+            end = printed_left_end(gray, x, ys, unit)
+            if x - end < 4 * unit:   # less than a clef's width: nothing was cut off
+                continue
+            scale = (to_input((float(first.x) + 100, float(first.y[0])))[0] - x) / 100
+            grid = []
+            for pt in st.grid:   # put the staff on its printed lines all along
+                at = [to_input((float(pt.x), float(y))) for y in pt.y]
+                fit = fit_lines(gray, at[0][0] - 2 * unit, at[0][0] + 2 * unit, [q[1] for q in at], unit)
+                y = pt.y if fit is None else [float(pt.y[0] + (v - at[0][1]) / scale) for v in fit]
+                grid.append(StaffPoint(pt.x, y, pt.angle))
+            start = [float(first.y[0] + (v - pts[0][1]) / scale) for v in ys]
+            grid.insert(0, StaffPoint(float(first.x - (x - end) / scale), start, first.angle))
+            longer = Staff(grid)
+            longer.symbols, longer.is_grandstaff = st.symbols, st.is_grandstaff
+            row.staffs[i] = longer
+            sys.stderr.write(f"staff start moved left by {(x - end) / unit:.0f} spaces\n")
+
+
+CLEF_BOTTOM = {"clef_C3": 24, "clef_C4": 22}   # note on the lowest line
+
+
+def printed_c_clef(gray, staff, to_input, x_clef):
+    """Alto or tenor clef, by its place: a tenor clef sticks out above the staff and leaves the
+    bottom space free, an alto clef fills exactly the staff. None = not sure."""
+    first = staff.grid[0]
+    pts = [to_input((float(first.x), float(y))) for y in first.y]
+    top, unit = pts[0][1], max(3.0, (pts[4][1] - pts[0][1]) / 4)
+    x0, x1 = int(x_clef - 1.1 * unit), int(x_clef + 1.3 * unit)
+
+    def ink(a, b):
+        part = gray[max(0, int(top + a * unit)):int(top + b * unit), max(0, x0):x1]
+        return float((part < 150).mean()) if part.size else 0.0
+    above, high, low = ink(-0.8, -0.25), ink(0.25, 0.75), ink(3.25, 3.75)
+    if above > 0.06 and low < 0.05:
+        return "clef_C4"
+    if above < 0.02 and high > 0.15 and low > 0.2:
+        return "clef_C3"
+    return None
+
+
+def key_alter(step, fifths):
+    if fifths > 0 and step in "FCGDAEB"[:fifths]:
+        return "#"
+    if fifths < 0 and step in "BEADGCF"[:-fifths]:
+        return "b"
+    return ""
+
+
+def move_note(s, steps, fifths):
+    """The same printed note under another clef: other name, and the key signature applies anew."""
+    if not (len(s.pitch) == 2 and s.pitch[0] in "CDEFGAB" and s.pitch[1].isdigit()):
+        return
+    n = "CDEFGAB".index(s.pitch[0]) + 7 * int(s.pitch[1]) + steps
+    if n < 0:
+        return
+    old, new = s.pitch[0], "CDEFGAB"[n % 7]
+    s.pitch = f"{new}{n // 7}"
+    from_key = s.lift not in ("#", "b", "##", "bb", "N") or s.lift == key_alter(old, fifths)
+    if from_key:
+        s.lift = key_alter(new, fifths) or EMPTY
+
+
+def fix_clefs(multi_staffs, voices, to_input, gray):
+    """Correct the clef at the start of a line where the printed shape clearly says otherwise."""
+    if len({len(r.staffs) for r in multi_staffs}) > 1:
+        return   # hidden staves: a line can't be matched to its staff for sure
+    for i, v in enumerate(voices):
+        row, started, steps, fifths = 0, False, 0, 0
+        for s in v:
+            if s.rhythm == "newline":
+                row, started = row + 1, False
+            elif s.rhythm.startswith("keySignature_"):
+                fifths = int(s.rhythm.split("_")[1])
+            elif s.rhythm.startswith("clef_"):
+                steps = 0
+                if started or s.rhythm not in CLEF_BOTTOM or not s.image_coordinates \
+                        or row >= len(multi_staffs) or i >= len(multi_staffs[row].staffs):
+                    continue
+                staff = multi_staffs[row].staffs[i]
+                if staff.is_grandstaff:
+                    continue
+                seen = printed_c_clef(gray, staff, to_input, s.image_coordinates[0])
+                if seen and seen != s.rhythm:
+                    sys.stderr.write(f"clef corrected: part {i + 1} line {row + 1} {s.rhythm} -> {seen}\n")
+                    steps = CLEF_BOTTOM[seen] - CLEF_BOTTOM[s.rhythm]
+                    s.rhythm = seen
+            elif s.rhythm.startswith("note"):
+                started = True
+                if steps:
+                    move_note(s, steps, fifths)
+
+
 def recognize_page(png_path, gray):
     cfg = config()
     multi_staffs, image, debug, _title, _n, to_input = hm.detect_staffs_in_image(png_path, cfg)
     multi_staffs, joined = join_full_score(multi_staffs, to_input, gray)
     if not joined:
         multi_staffs = repair_systems(debug, multi_staffs)
+    extend_cut_staves(multi_staffs, to_input, gray)
     tcfg = Config()
     tcfg.use_gpu_inference = False
     voices = parse_staffs(debug, multi_staffs, image, config=tcfg, page_to_input_image=to_input)
+    fix_clefs(multi_staffs, voices, to_input, gray)
     voted = None
     if min(len(r.staffs) for r in multi_staffs) >= FULL_SCORE_STAVES:
         voices, voted = vote_bars(multi_staffs, voices)

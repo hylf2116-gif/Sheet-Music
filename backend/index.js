@@ -714,7 +714,7 @@ function autoStartOmr(room) {
 // Results are indexed by the file's content hash in data/omr/_by-hash/<sha256> (holds the stem).
 const RESULT_FILES = ['measures.json', 'score.mxl', 'score.xml'];
 // The prefix changes when recognition gets better, so uploading a PDF again reads it afresh.
-const OMR_RESULT_VERSION = 'v2-';
+const OMR_RESULT_VERSION = 'v3-';
 function pdfHash(file) { return OMR_RESULT_VERSION + crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); }
 function reuseEarlierResult(pdf, outDir, hash) {
   try {
