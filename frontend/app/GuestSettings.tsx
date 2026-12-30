@@ -33,7 +33,7 @@ export default function GuestSettings() {
       </button>
       {open && (
         <div className="absolute right-0 top-full mt-2 z-50 rounded-2xl shadow-xl p-3 text-left"
-          style={{ width: 240, background: 'var(--modal-bg)', border: '1px solid var(--border-md)' }}>
+          style={{ width: 240, maxHeight: 'calc(100dvh - 90px)', overflowY: 'auto', overscrollBehavior: 'contain', background: 'var(--modal-bg)', border: '1px solid var(--border-md)' }}>
           <p className="text-sm font-semibold mb-3" style={{ color: 'var(--t)' }}>{t('Settings')}</p>
           <p className="text-xs font-medium mb-2" style={{ color: 'var(--t3)' }}>{t('Language')}</p>
           <LanguagePicker />

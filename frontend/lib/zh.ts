@@ -803,4 +803,12 @@ export const ZH: Record<string, string> = {
   'Playback': '播放',
   'Show playback': '显示播放栏',
   'Hide playback': '隐藏播放栏',
+  '{a} of {n} parts': '{n} 个声部开了 {a} 个',
+  'All {n} parts on': '{n} 个声部全开',
+  '{a} of {n} parts on': '{n} 个声部开了 {a} 个',
+  'Find a part': '找声部',
+  'All on': '全部打开',
+  'Mute all': '全部静音',
+  'Then turn on only the parts you want to hear': '再单独打开想听的声部',
+  'No part with this name': '没有这个名字的声部',
 };

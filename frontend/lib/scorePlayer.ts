@@ -13,6 +13,11 @@ export type Sound = 'piano' | 'cello' | 'violin' | 'flute' | 'clarinet' | 'trump
 /** Every sound the player has, in the order the mixer lists them. */
 export const SOUNDS: Sound[] = ['piano', 'violin', 'cello', 'flute', 'clarinet', 'trumpet'];
 
+/** Drums and other parts without real pitches: none of our sounds fits them. */
+export function isPercussion(name: string): boolean {
+  return /percussion|\bperc\b|drum|cymbal|triangle|tambourin|castanet|schlagzeug|schlagwerk|batterie|打击乐|鼓|钹|三角铁/i.test(name) && !/steel ?drum/i.test(name);
+}
+
 /** The sound a part should play with, from its name, or its clef and staves when unnamed. */
 export function soundForPart(score: ScoreModel, part: number): Sound {
   const name = (score.parts?.[part] ?? '').toLowerCase();

@@ -212,6 +212,8 @@ function FloatingCluster(p: FloatingClusterProps & { compact?: boolean }) {
       ...(p.compact ? { bottom: 'calc(16px + env(safe-area-inset-bottom))', transformOrigin: 'bottom right' } : { top: '50%', transform: 'translateY(-50%)' }),
       zIndex: 40, display: 'flex', flexDirection: 'column', gap: 2,
       borderRadius: 22, padding: 6,
+      // short screens: the tools scroll instead of running off the edge
+      maxHeight: p.compact ? 'calc(100dvh - 90px)' : 'calc(100dvh - 140px)', overflowY: 'auto', overflowX: 'hidden', scrollbarWidth: 'none', overscrollBehavior: 'contain',
     }}>
       <FBtn icon="pages"     active={p.thumbsOpen}          onClick={p.onToggleThumbs}      title={t('Page thumbnails')} />
       <FBtn icon="chat"      active={p.chatOpen}            onClick={p.onToggleChat}         title={t('Chat')} badge={p.chatOpen ? 0 : p.chatUnread} />

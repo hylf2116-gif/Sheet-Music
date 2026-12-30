@@ -432,7 +432,7 @@ export default function Toolbar(p: ToolbarProps) {
             return (
               <>
                 <div style={{ position: 'fixed', inset: 0, zIndex: 59 }} onMouseDown={keepFocus} onClick={() => setFontMenuOpen(false)} />
-                <div role="menu" style={{ position: 'fixed', left, top, zIndex: 60, width: 210, background: 'white', borderRadius: 14,
+                <div role="menu" style={{ position: 'fixed', left, top, zIndex: 60, width: 210, maxHeight: `calc(100dvh - ${top + 8}px)`, overflowY: 'auto', background: 'white', borderRadius: 14,
                   border: '1px solid rgba(0,0,0,0.08)', boxShadow: '0 12px 32px rgba(0,0,0,0.16)', padding: 6 }}>
                   {FONTS.map(f => (
                     <button key={f.id} role="menuitem" onMouseDown={keepFocus}
@@ -832,10 +832,10 @@ export default function Toolbar(p: ToolbarProps) {
 
         {/* Tool dock (a scrolling strip under the capsule on phones) */}
         <div ref={dockRef} className={`cp-glass fixed z-[45] flex items-center gap-0.5 p-1.5 select-none ${p.compact
-            ? 'q-drop flex-row rounded-[20px] overflow-x-auto no-scrollbar' : 'q-left flex-col rounded-[22px]'}`}
+            ? 'q-drop flex-row rounded-[20px] overflow-x-auto no-scrollbar' : 'q-left flex-col rounded-[22px] overflow-y-auto overflow-x-hidden no-scrollbar [&>*]:shrink-0'}`}
           style={p.compact
             ? { top: 'calc(62px + env(safe-area-inset-top))', left: 'calc(8px + env(safe-area-inset-left))', right: 'calc(8px + env(safe-area-inset-right))' }
-            : { left: 'calc(12px + env(safe-area-inset-left))', top: '50%', transform: 'translateY(-50%)', maxHeight: 'calc(100vh - 140px)' }}>
+            : { left: 'calc(12px + env(safe-area-inset-left))', top: '50%', transform: 'translateY(-50%)', maxHeight: 'calc(100dvh - 140px)', overscrollBehavior: 'contain' }}>
           {pillAt && <span className="cp-pill" style={{ left: 0, top: 0, width: 40, height: 40, transform: `translate(${pillAt.x}px, ${pillAt.y}px)`,
             boxShadow: p.activeTool === 'laser' ? 'inset 0 0 0 1.2px #e5484d' : undefined }} />}
           {GROUPS.map((g, gi) => (

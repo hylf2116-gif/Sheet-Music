@@ -62,7 +62,7 @@ export default function LayersPopover({
         borderRadius: 14,
         boxShadow: '0 8px 32px rgba(0,0,0,0.32)',
         backdropFilter: 'blur(18px) saturate(1.6)',
-        overflow: 'hidden',
+        overflowX: 'hidden', maxHeight: 'calc(100dvh - 24px)', overflowY: 'auto', overscrollBehavior: 'contain',
       }}
     >
       {/* Header */}

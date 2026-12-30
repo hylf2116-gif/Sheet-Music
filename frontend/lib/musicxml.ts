@@ -42,7 +42,7 @@ export interface ScoreModel {
   tempos?: TempoMark[];   // every tempo change, in written beats
   totalBeats: number;
   parts?: string[];       // part names (e.g. "Cello", "Piano"), when known
-  partInfo?: { clef?: string; staves: number }[]; // first clef sign (G/F/C) and staff count per part
+  partInfo?: { clef?: string; staves: number }[]; // main clef sign (G/F/C) and staff count per part
   // MIDI already has performance timing (no repeats to expand)
   performed?: boolean;
 }
@@ -94,6 +94,13 @@ function writtenBeats(note: Element): number | null {
   return b;
 }
 
+/** The clef a part uses most (a scan is read page by page: one misread clef must not decide). */
+function mainClef(part: Element): string | undefined {
+  const n = new Map<string, number>();
+  part.querySelectorAll('attributes clef sign').forEach(e => { const s = e.textContent?.trim(); if (s) n.set(s, (n.get(s) ?? 0) + 1); });
+  return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];   // a tie keeps the first one seen
+}
+
 export function parseMusicXml(xml: string): ScoreModel {
   const doc = new DOMParser().parseFromString(xml, 'application/xml');
   if (doc.querySelector('parsererror')) throw new Error('Could not read the score');
@@ -114,7 +121,7 @@ export function parseMusicXml(xml: string): ScoreModel {
     const partIndex = parts.length;
     parts.push(partNames.get(part.getAttribute('id') ?? '') || `Part ${partIndex + 1}`);
     partInfo.push({
-      clef: part.querySelector('attributes clef sign')?.textContent?.trim(),
+      clef: mainClef(part),
       staves: num(part.querySelector('attributes staves')?.parentElement, 'staves', 1) || 1,
     });
     let divisions = 1;

@@ -117,7 +117,7 @@ export default function TunerPanel({ reading, error, instrument, a4Ref, onInstru
       className="phone-sheet"
       style={{
         position: 'fixed', left: pos.x, top: pos.y, zIndex: 50,
-        width: 300, borderRadius: 16, overflow: 'hidden',
+        width: 300, borderRadius: 16, overflowX: 'hidden', maxHeight: 'calc(100dvh - 24px)', overflowY: 'auto', overscrollBehavior: 'contain',
         background: 'var(--float-bg-soft)', backdropFilter: 'blur(24px)',
         border: '1px solid var(--float-border)',
         boxShadow: '0 20px 60px rgba(0,0,0,0.5)',

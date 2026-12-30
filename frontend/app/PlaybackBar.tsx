@@ -6,7 +6,7 @@ import { useT, useLang } from '../lib/i18n';
 import { backendUrl } from '../lib/config';
 import { parseMusicXml, type ScoreModel } from '../lib/musicxml';
 import { parseMidi } from '../lib/midi';
-import { ScorePlayer, soundForPart, SOUNDS, type Instrument, type Sound } from '../lib/scorePlayer';
+import { ScorePlayer, isPercussion, soundForPart, SOUNDS, type Instrument, type Sound } from '../lib/scorePlayer';
 import { ScoreFollower, type OffNote } from '../lib/scoreFollower';
 import { usePitch } from '../hooks/usePitch';
 
@@ -147,7 +147,11 @@ export default function PlaybackBar({ roomId, ready, version, partial, imported,
   const [solo, setSolo] = useState<number | null>(null);
   const [vols, setVols] = useState<Record<number, number>>({});
   const [activeParts, setActiveParts] = useState<number[]>([]);
-  useEffect(() => { setPartSounds({}); setMuted([]); setSolo(null); setVols({}); }, [score]); // eslint-disable-line react-hooks/set-state-in-effect
+  // Percussion starts muted: there is no drum sound yet, and its lines would play as wrong notes.
+  // Start fresh only when the parts change. While a long score is being read, a new version arrives
+  // after every page; the teacher's mutes and volumes must survive that.
+  const partCount = score?.parts?.length ?? 0;
+  useEffect(() => { setPartSounds({}); setMuted((score?.parts ?? []).flatMap((n, i) => (isPercussion(n) ? [i] : []))); setSolo(null); setVols({}); }, [partCount]); // eslint-disable-line react-hooks/set-state-in-effect
   useEffect(() => {
     const p = playerRef.current;
     if (!p || !score) return;
@@ -313,6 +317,7 @@ export default function PlaybackBar({ roomId, ready, version, partial, imported,
   const progRef = useRef<HTMLDivElement>(null);
   const [showMore, setShowMore] = useState(false);
   const [showMix, setShowMix] = useState(false);   // the parts mixer drawer on the bar
+  const [partFilter, setPartFilter] = useState('');   // find a part by name in a big score
   const [showBars, setShowBars] = useState(false); // the Bars menu (numbers, check / fix)
   /** Click on the progress line: jump there (keeps playing if it was). */
   function seek(frac: number) {
@@ -463,17 +468,20 @@ export default function PlaybackBar({ roomId, ready, version, partial, imported,
   })();
 
   const nParts = Math.max(1, parts.length);
+  const onCount = parts.filter((_, i) => !(solo != null ? solo !== i : muted.includes(i))).length;
+  const shownParts = (parts.length ? parts : [t('Score')]).map((name, i) => ({ name, i }))
+    .filter(q => !partFilter.trim() || q.name.toLowerCase().includes(partFilter.trim().toLowerCase()));
   const partOff = (i: number) => (solo != null ? solo !== i : muted.includes(i));
   const progressPct = score && total ? 0 : 0; // the line is moved every frame while playing (progRef)
 
   return (
-    <div className="relative" style={{ width: 'min(1040px, 100%)', minWidth: 'min(1040px, calc(100vw - 150px))', fontFeatureSettings: '"tnum"' }}>
+    <div className={`relative ${showMix ? 'min-w-[calc(100vw-16px)] sm:min-w-[min(1040px,calc(100vw-150px))]' : ''}`} style={{ width: 'min(1040px, 100%)', minWidth: showMix ? undefined : 'min(1040px, calc(100vw - 150px))', fontFeatureSettings: '"tnum"' }}>
       {/* Settings: start bar, loop range, tempo on phones, score file */}
       {showMore && (
         <>
           <div className="fixed inset-0 z-[1]" onClick={() => setShowMore(false)} />
-          <div className="cp-glass cp-solid cp-pop absolute bottom-full mb-2 right-0 z-[2] w-[300px] max-w-full p-4 rounded-[22px] flex flex-col gap-3.5"
-            style={{ transformOrigin: 'bottom right' }}>
+          <div className="cp-glass cp-solid cp-pop absolute bottom-full mb-2 right-0 z-[2] w-[300px] max-w-full p-4 rounded-[22px] flex flex-col gap-3.5 overflow-y-auto"
+            style={{ transformOrigin: 'bottom right', maxHeight: 'calc(100dvh - 160px)', overscrollBehavior: 'contain' }}>
             <div className="grid grid-cols-2 gap-3">
               <Field label={t('Start at bar')}>
                 <input type="number" min={1} max={total || 999} value={fromBar} aria-label={t('Start at bar')}
@@ -626,12 +634,15 @@ export default function PlaybackBar({ roomId, ready, version, partial, imported,
               // many parts: one compact chip (a light per part); names, mute and solo are in the drawer
               <button onClick={() => setShowMix(v => !v)} aria-expanded={showMix} className="h-7 px-2.5 rounded-full flex items-center gap-1.5 text-[12px] font-medium"
                 style={{ background: 'var(--cp-glass-strong)', color: 'var(--cp-ink)' }} title={t('Parts: sound, mute, solo, volume')}>
-                {parts.map((_, i) => (
+                {/* a light per part only while they fit; a big score shows how many are on */}
+                {parts.length <= 8 && parts.map((_, i) => (
                   <span key={i} className="w-2 h-2 rounded-full transition-all" style={{
                     background: activeParts.includes(i) && !partOff(i) ? 'var(--cp-live)' : partOff(i) ? 'transparent' : 'var(--cp-ink-3)',
                     boxShadow: activeParts.includes(i) && !partOff(i) ? '0 0 8px var(--cp-live)' : partOff(i) ? 'inset 0 0 0 1px var(--cp-ink-3)' : 'none' }} />
                 ))}
-                <span className="hidden sm:inline">{t('{n} parts', { n: parts.length })}</span>
+                {parts.length <= 8
+                  ? <span className="hidden sm:inline">{t('{n} parts', { n: parts.length })}</span>
+                  : <span className="whitespace-nowrap">{onCount === parts.length ? t('{n} parts', { n: parts.length }) : t('{a} of {n} parts', { a: onCount, n: parts.length })}</span>}
               </button>
             )}
             {(parts.length > 2 ? [] : parts.length ? parts : [t('Score')]).map((name, i) => {
@@ -690,21 +701,38 @@ export default function PlaybackBar({ roomId, ready, version, partial, imported,
         {/* Mixer drawer: one row per part — what you set here is exactly what plays */}
         <div className="grid transition-all duration-500" style={{ gridTemplateRows: showMix ? '1fr' : '0fr', opacity: showMix ? 1 : 0,
           transitionTimingFunction: 'var(--cp-spring)' }}>
-          <div className="overflow-hidden">
-            <div className="flex flex-col gap-1.5 px-1 pt-2 pb-1">
-              {(parts.length ? parts : [t('Score')]).map((name, i) => (
-                <div key={i} className="flex items-center gap-2 sm:gap-3 rounded-[18px] px-3 py-2 transition-opacity"
+          <div className="overflow-hidden" inert={!showMix}>
+            {parts.length > 2 && (
+              <div className="flex items-center gap-1.5 flex-wrap px-2 pt-2.5">
+                <span className="text-[12.5px] font-medium mr-auto pl-1 w-full sm:w-auto" style={{ color: 'var(--cp-ink-2)' }}>
+                  {onCount === parts.length ? t('All {n} parts on', { n: parts.length }) : t('{a} of {n} parts on', { a: onCount, n: parts.length })}
+                </span>
+                {parts.length > 8 && (
+                  <input type="search" value={partFilter} onChange={e => setPartFilter(e.target.value)} placeholder={t('Find a part')} aria-label={t('Find a part')}
+                    className="cp-input h-8 px-3 text-[12.5px] w-[130px] flex-1 sm:flex-none" />
+                )}
+                <button onClick={() => { setSolo(null); setMuted([]); }} disabled={onCount === parts.length} className="cp-chip disabled:opacity-40">{t('All on')}</button>
+                <button onClick={() => { setSolo(null); setMuted(parts.map((_, i) => i)); }} disabled={onCount === 0} className="cp-chip disabled:opacity-40"
+                  title={t('Then turn on only the parts you want to hear')}>{t('Mute all')}</button>
+              </div>
+            )}
+            {/* The list scrolls by itself, so every part can be reached on any screen */}
+            <div className="flex flex-col gap-1.5 px-1 pt-2 pb-2 overflow-y-auto" tabIndex={-1}
+              style={{ maxHeight: 'max(120px, min(56dvh, calc(100dvh - 270px)))', overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch', scrollbarWidth: 'thin', scrollbarColor: 'var(--cp-ink-3) transparent' }}>
+              {shownParts.length === 0 && <p className="text-[13px] text-center py-4" style={{ color: 'var(--cp-ink-3)' }}>{t('No part with this name')}</p>}
+              {shownParts.map(({ name, i }) => (
+                <div key={i} className="flex items-center flex-wrap sm:flex-nowrap gap-2 sm:gap-3 rounded-[18px] px-3 py-2 transition-opacity shrink-0"
                   style={{ background: 'var(--cp-wash)', opacity: partOff(i) ? 0.5 : 1 }}>
                   <span className="w-2 h-2 rounded-full shrink-0 transition-all" title={t('Playing now')} style={{
                     background: activeParts.includes(i) && !partOff(i) ? 'var(--cp-live)' : 'var(--cp-hair)',
                     boxShadow: activeParts.includes(i) && !partOff(i) ? '0 0 8px var(--cp-live)' : 'none' }} />
-                  <span className="cp-serif text-[15px] min-w-[64px] truncate" title={name}>{name}</span>
+                  <span className="cp-serif text-[15px] truncate w-[calc(100%-20px)] sm:w-[190px] sm:shrink-0" title={name}>{name}</span>
                   <select value={effectiveSound(i)} aria-label={t('Sound for {part}', { part: name })}
                     onChange={e => setPartSounds(ps => ({ ...ps, [i]: e.target.value as Sound }))}
                     className="cp-input h-8 pl-2 pr-1 text-[12.5px] shrink-0">
                     {SOUNDS.map(v => <option key={v} value={v}>{t(SOUND_LABEL[v])}</option>)}
                   </select>
-                  <button onClick={() => setMuted(m => (m.includes(i) ? m.filter(x => x !== i) : [...m, i]))} aria-pressed={muted.includes(i)}
+                  <button onClick={() => { setSolo(null); setMuted(m => (m.includes(i) ? m.filter(x => x !== i) : [...m, i])); }} aria-pressed={muted.includes(i)}
                     title={t('Mute {part} (e.g. the student plays it)', { part: name })}
                     className="w-8 h-8 rounded-[10px] text-[12px] font-semibold shrink-0 transition-all active:scale-90"
                     style={muted.includes(i) ? { background: '#e5484d', color: '#fff' } : { background: 'var(--cp-wash)', color: 'var(--cp-ink-2)' }}>M</button>
