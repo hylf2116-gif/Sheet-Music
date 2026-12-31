@@ -48,6 +48,7 @@ import HomeHero, { MovingBackground, ScoreCredit } from './HomeHero';
 import PlaybackBar from './PlaybackBar';
 import FirstTimeGuide from './FirstTimeGuide';
 import { looksLikePdf, uploadPdf } from '../lib/uploadPdf';
+import { deviceRooms, forgetDeviceRoom, rememberRoom, type DeviceRoom } from '../lib/deviceRooms';
 import { isPhoto, photosToPdf } from '../lib/photosToPdf';
 import { uid } from '../lib/uid';
 import Tour, { type TourStep } from './Tour';
@@ -410,6 +411,10 @@ export default function Home() {
   const [remotePitches, setRemotePitches] = useState<Record<string, RemotePitchEntry>>({});
   const remotePitchTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const [recentSessions, setRecentSessions] = useState<RecentSession[]>([]);
+  // Not signed in: the last lessons on this device, offered on the home page
+  const [lastRooms, setLastRooms] = useState<DeviceRoom[]>([]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- only known in the browser
+  useEffect(() => { if (stage === 'home') setLastRooms(deviceRooms()); }, [stage]);
   const [showAllSessions, setShowAllSessions] = useState(false);
   // My Scores: rooms this person hosts (from this browser's host tokens and their account).
   const [myRooms, setMyRooms] = useState<LibraryRoom[]>([]);
@@ -1274,7 +1279,8 @@ export default function Home() {
     return firstName || user?.email?.split('@')[0] || '';
   }
 
-  async function joinRoom(rid: string, atPage?: number) {
+  // resume = back to a lesson this person was just in: straight in, under the same name
+  async function joinRoom(rid: string, atPage?: number, resume = false) {
     const match = rid.match(/room=([a-f0-9-]{36})/);
     const cleanId = match ? match[1] : rid.trim();
     setLoading(true);
@@ -1291,6 +1297,7 @@ export default function Home() {
           await new Promise(r => setTimeout(r, 1000 * (i + 1)));
         }
       }
+      if (res.status === 404) dropLastRoom(cleanId);
       if (!res.ok) { setOpening({ rid: cleanId, atPage, status: res.status === 404 ? 'missing' : 'failed' }); setLoading(false); return; }
       const data = await res.json();
       const sn = data.scoreName || 'Untitled Score';
@@ -1304,9 +1311,15 @@ export default function Home() {
       setBookmarks(savedBM ? JSON.parse(savedBM) : []);
       setStage('room');
       window.history.pushState({}, '', `?room=${cleanId}`);
-      setPendingRoomId(cleanId);
-      setNicknameModalDefault(getNicknameDefault());
-      setShowNicknameModal(true);
+      let savedName = '';
+      if (resume) { try { savedName = localStorage.getItem('unino_nickname') ?? ''; } catch {} }
+      if (savedName) {
+        enterRoom(cleanId, savedName, sn);
+      } else {
+        setPendingRoomId(cleanId);
+        setNicknameModalDefault(getNicknameDefault());
+        setShowNicknameModal(true);
+      }
       setOpening(null);
     } catch { setOpening({ rid: cleanId, atPage, status: 'failed' }); }
     setLoading(false);
@@ -1393,27 +1406,32 @@ export default function Home() {
     const trimmed = name.trim().slice(0, 20);
     setShowNicknameModal(false);
     if (pendingRoomId) {
-      const rid = pendingRoomId;
       setPendingRoomId(null);
-      setNicknameMap({});
-      nicknameMapRef.current = {};
-
-      let storedHostToken: string | null = null;
-      try { storedHostToken = localStorage.getItem(`unino_host_${rid}`); } catch {}
-
-      let supabaseToken: string | null = null;
-      if (user) {
-        try { const { data } = await supabase.auth.getSession(); supabaseToken = data.session?.access_token ?? null; } catch {}
-      }
-
-      socket.emit('join-room', { roomId: rid, nickname: trimmed, clientId: myClientId, hostToken: storedHostToken, supabaseToken });
-      if (user) {
-        upsertSession(user.id, rid, scoreName).then(() =>
-          fetchRecentSessions(user.id).then(setRecentSessions),
-        );
-      }
+      await enterRoom(pendingRoomId, trimmed, scoreName);
     } else if (roomId) {
       socket.emit('rename', { roomId, nickname: trimmed });
+    }
+  }
+
+  async function enterRoom(rid: string, name: string, score: string) {
+    setNicknameMap({});
+    nicknameMapRef.current = {};
+
+    let storedHostToken: string | null = null;
+    try { storedHostToken = localStorage.getItem(`unino_host_${rid}`); } catch {}
+
+    let supabaseToken: string | null = null;
+    if (user) {
+      try { const { data } = await supabase.auth.getSession(); supabaseToken = data.session?.access_token ?? null; } catch {}
+    }
+
+    socket.emit('join-room', { roomId: rid, nickname: name, clientId: myClientId, hostToken: storedHostToken, supabaseToken });
+    if (user) {
+      upsertSession(user.id, rid, score).then(() =>
+        fetchRecentSessions(user.id).then(setRecentSessions),
+      );
+    } else {
+      rememberRoom(rid, score); // signed in, My Scores and Recent do this
     }
   }
 
@@ -1486,7 +1504,13 @@ export default function Home() {
       addToast(t(e instanceof Error ? e.message : 'Could not delete the room.'));
     }
   }
+  function dropLastRoom(rid: string) {
+    forgetDeviceRoom(rid);
+    setLastRooms(deviceRooms());
+  }
+
   function forgetRoom(rid: string) {
+    dropLastRoom(rid);
     setMyRooms(prev => prev.filter(r => r.roomId !== rid));
     setRecentSessions(prev => {
       prev.filter(x => x.room_id === rid).forEach(x => { deleteSession(x.id); });
@@ -2066,6 +2090,25 @@ export default function Home() {
               </div>
             )}
 
+
+            {/* Not signed in: the way back into the last lessons */}
+            {!user && lastRooms.length > 0 && (
+              <div className="w-full max-w-[1072px] flex flex-col gap-2 mb-5">
+                {lastRooms.map((r, i) => (
+                  <div key={r.id} className="flex items-center" style={{ background: 'var(--modal-bg)', border: i === 0 ? '1.5px solid var(--accent-solid)' : '1px solid var(--border)', borderRadius: 'var(--r-lg)' }}>
+                    <button onClick={() => joinRoom(r.id, undefined, true)} disabled={loading} className="flex-1 min-w-0 flex items-center gap-3 pl-5 pr-2 py-3.5 text-left">
+                      <span className="flex-1 min-w-0">
+                        {i === 0 && <span className="block text-xs mb-0.5" style={{ color: 'var(--t3)' }}>{t('Your last lesson')}</span>}
+                        <span className="block text-[15px] font-semibold truncate u-text">{r.name}</span>
+                      </span>
+                      <span className="shrink-0 text-sm font-semibold" style={{ color: 'var(--accent-fg)' }}>{t('Go back in')} →</span>
+                    </button>
+                    <button onClick={() => dropLastRoom(r.id)} aria-label={t('Remove from this list')} title={t('Remove from this list')}
+                      className="shrink-0 w-11 h-11 flex items-center justify-center text-base" style={{ color: 'var(--t3)' }}>×</button>
+                  </div>
+                ))}
+              </div>
+            )}
 
             {/* Action cards — always shown */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5 w-full max-w-[1072px]">

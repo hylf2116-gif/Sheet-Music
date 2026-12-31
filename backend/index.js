@@ -159,6 +159,12 @@ function isValidChanges(obj) {
   return true;
 }
 
+/** Chinese file names used to be read in the wrong alphabet ("ç§ç…"): turn such a name back. */
+function repairName(name) {
+  if (typeof name !== 'string' || !/[\x80-\xff]/.test(name) || /[^\x00-\xff]/.test(name)) return name;
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.from(name, 'latin1')); } catch { return name; }
+}
+
 function loadRooms() {
   try {
     if (fs.existsSync(ROOMS_FILE)) {
@@ -169,6 +175,7 @@ function loadRooms() {
         data[id].hostSockets = new Set();
         data[id].raisedHands = [];
         data[id].messages = [];
+        data[id].scoreName = repairName(data[id].scoreName);
         if (data[id].currentPage === undefined) data[id].currentPage = 0;
         const before = (data[id].shapes || []).length;
         data[id].shapes = (data[id].shapes || []).filter((s) => isValidChanges(s));
@@ -251,6 +258,7 @@ const storage = multer.diskStorage({
   filename: (req, file, cb) => cb(null, `${uuidv4()}.pdf`),
 });
 const upload = multer({
+  defParamCharset: 'utf8', // Chinese file names
   storage,
   limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024, files: 1 },
   fileFilter: (req, file, cb) => {
@@ -916,7 +924,7 @@ app.post('/omr/:roomId/measures', async (req, res) => {
 });
 
 // ── Imported MusicXML / MIDI (Phase 2: accompaniment and demo playback) ───────
-const importUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
+const importUpload = multer({ defParamCharset: 'utf8', storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
 app.post('/omr/:roomId/import', (req, res, next) => {
   importUpload.single('score')(req, res, (err) => {
     if (!err) return next();
