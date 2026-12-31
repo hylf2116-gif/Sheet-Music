@@ -3,8 +3,8 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { useT } from '../lib/i18n';
 
-// A 3-step guide shown the first time someone enters a room on this device:
-// where to draw, how the other person sees it, and where to turn pages and zoom.
+// A short guide shown the first time someone enters a room on this device. Teachers: draw, share,
+// lead, more tools. Students: follow, draw, raise a hand.
 // Each step points at a real control (marked with data-tour="…"). Skippable; never shown again.
 
 const STORAGE_KEY = 'unino_guide_done';
@@ -24,16 +24,15 @@ export default function FirstTimeGuide({ isHost, ready }: { isHost: boolean; rea
   const [step, setStep] = useState(-1); // -1 = not showing
   const [rect, setRect] = useState<DOMRect | null>(null);
 
-  const steps: Step[] = [
-    { target: 'draw', title: t('Draw right on the score'),
-      body: t('Pick the pen and circle, write or mark anything. Arrows, text and music symbols are next to it.') },
-    isHost
-      ? { target: 'share', title: t('Send this link to your student'),
-          body: t('They open it in any browser, no app needed. Whatever either of you draws shows up for the other at once.') }
-      : { target: 'share', title: t('You are in the same score as your teacher'),
-          body: t('What your teacher draws appears here at once, and they see your marks too.') },
-    { target: 'nav', title: t('Turn pages and zoom here'),
-      body: isHost ? t('Your student follows your page turns. Zoom only changes your own view.') : t('You follow your teacher’s page turns. Zoom only changes your own view.') },
+  const steps: Step[] = isHost ? [
+    { target: 'draw', title: t('Draw right on the score'), body: t('Circle, write or mark anything. Made a mistake? Undo is right there.') },
+    { target: 'share', title: t('Send this link to your student'), body: t('They open it in any browser, no app needed. Whatever either of you draws shows up for the other at once.') },
+    { target: 'lead', title: t('Keep everyone together'), body: t('Switch this on and every student sees your page, scrolling and playback.') },
+    { target: 'more', title: t('Everything else is here'), body: t('Symbols, arrows, tuner, metronome, chat and more. Tap again to put them away.') },
+  ] : [
+    { target: 'follow', title: t('Go along with your teacher'), body: t('While you follow, your page turns with the teacher’s and you hear what they play.') },
+    { target: 'draw', title: t('You can draw too'), body: t('Your teacher sees your marks at once, and you see theirs.') },
+    { target: 'hand', title: t('A question?'), body: t('Raise your hand. Your teacher hears a sound and sees your name.') },
   ];
 
   // Start once the room is ready, for people who haven't seen the guide on this device.
@@ -76,7 +75,7 @@ export default function FirstTimeGuide({ isHost, ready }: { isHost: boolean; rea
   }
 
   return (
-    <div role="dialog" aria-label={t('Quick tour')} style={{ position: 'fixed', inset: 0, zIndex: 70, pointerEvents: 'none' }}>
+    <div role="dialog" data-guide aria-label={t('Quick tour')} style={{ position: 'fixed', inset: 0, zIndex: 70, pointerEvents: 'none' }}>
       {/* soft dim with a hole around the control */}
       {rect && (
         <div style={{

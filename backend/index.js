@@ -366,6 +366,8 @@ app.post('/demo-room', createRoomLimit, async (req, res) => {
   if (!fs.existsSync(src)) return res.status(500).json({ error: 'Practice score missing on the server' });
   const file = `${uuidv4()}.pdf`;
   fs.copyFileSync(src, path.join(UPLOADS_DIR, file));
+  // The practice score's notes were read beforehand, so playback works at once
+  try { fs.cpSync(path.join(__dirname, 'assets', 'demo-omr'), path.join(OMR_DIR, file.slice(0, -4)), { recursive: true }); } catch (err) { console.warn('demo notes:', err.message); }
   const roomId = uuidv4();
   const hostToken = crypto.randomBytes(32).toString('hex');
   let hostUserId = null;

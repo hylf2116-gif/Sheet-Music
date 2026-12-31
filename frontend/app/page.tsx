@@ -746,7 +746,11 @@ export default function Home() {
     const wake = () => {
       root.classList.remove('ui-idle');
       clearTimeout(timer);
-      timer = setTimeout(() => root.classList.add('ui-idle'), 3000);
+      timer = setTimeout(function hide() {
+        // a guide is pointing at the controls: keep them on screen
+        if (document.querySelector('[data-guide]')) { timer = setTimeout(hide, 1000); return; }
+        root.classList.add('ui-idle');
+      }, 3000);
     };
     const evs = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
     evs.forEach(e => window.addEventListener(e, wake, { passive: true }));
@@ -850,19 +854,37 @@ export default function Home() {
       body: t('Later you’ll upload your own PDF here. For now, try everything on a practice score. Nothing you do there matters.'),
       action: { label: t('Open practice score'), run: openPracticeRoom } },
   ];
+  // What the "try it" steps look at (their checks run outside rendering)
+  const tourNowRef = useRef({ page: 0, picked: false, playing: false, undos: 0 });
+  useEffect(() => { tourNowRef.current = { page: currentPage, picked: !!selectedAnn, playing: playingBar != null, undos: undoStack.length }; });
+  const tourFromRef = useRef<Record<string, number>>({});
+  const since = (key: string, now: number) => (tourFromRef.current[key] ??= now);
   const roomTutorialSteps: TourStep[] = [
     { target: 'draw', title: t('Draw a line on the score'), hideBack: true,
       body: t('The pen is already selected. Circle a note or draw anywhere on the music.'),
       waitFor: () => { if (drawStartRef.current == null) drawStartRef.current = myMarksRef.current; return myMarksRef.current > drawStartRef.current; },
       doneText: t('Nice! A student in this room sees that the moment you draw it.') },
-    { target: 'text', title: t('Write words, symbols or ready-made marks'),
-      body: t('Next to the pen is text (bold, colors, Chinese). Arrows, music symbols and templates like “Practice here ×3” are under More.') },
+    { target: 'select', title: t('Change a mark'),
+      body: t('Tap this arrow, then tap your line. You can move it, change its color or delete it.'),
+      waitFor: () => tourNowRef.current.picked },
+    { target: 'undo', title: t('Made a mistake?'),
+      body: t('Tap here to take back the last step.'),
+      waitFor: () => { const from = since('undo', tourNowRef.current.undos); return tourNowRef.current.undos < from; } },
+    { target: 'nav', title: t('Turn the page'),
+      body: t('Tap the arrow. Students who follow you turn with you. + and − zoom only your own view.'),
+      waitFor: () => { const from = since('page', tourNowRef.current.page); return tourNowRef.current.page !== from; } },
+    { target: 'play', title: t('Hear the score'),
+      body: t('Tap play. Your own scores can be played too, after Unino has read them (about a minute a page).'),
+      waitFor: () => tourNowRef.current.playing,
+      doneText: t('That is the score, read by Unino.') },
     { target: 'share', title: t('Invite your student'),
-      body: t('Share copies a link. Your student opens it in any browser, phone or iPad, no app or account, and you both draw on the same score live.') },
-    { target: 'nav', title: t('Turn pages and zoom'),
-      body: t('Your student follows your page turns automatically. Zoom with these buttons or a pinch; it only changes your own view.') },
+      body: t('This copies a link. Your student opens it in a browser, no app and no account.') },
+    { target: 'lead', title: t('Keep everyone together'),
+      body: t('Switch this on and every student sees your page, scrolling and playback.') },
+    { target: 'more', title: t('Everything else is here'),
+      body: t('Symbols, arrows, tuner, metronome, chat and more. Tap again to put them away.') },
     { title: t('You’re ready to teach'),
-      body: t('This practice score stays in My Scores. Next, upload a real score and send the link to a student.'),
+      body: t('Next, upload a real score and send the link to a student.'),
       action: { label: t('Upload my own score'), run: () => { endTutorial(); goHomeRef.current(); } } },
   ];
 
@@ -2057,6 +2079,9 @@ export default function Home() {
                   {loading ? t('Uploading…') : t('+ Upload Score')}
                   <input type="file" accept=".pdf" onChange={handleUpload} className="hidden" disabled={loading} />
                 </label>
+                <button onClick={openPracticeRoom} className="self-center -mt-2 text-[13px] font-medium underline-offset-4 hover:underline" style={{ color: 'var(--accent-fg)' }}>
+                  {t('First time? Learn it on a practice score')} →
+                </button>
               </div>
 
               <div className="mo-rise mo-card p-6 sm:p-8 flex flex-col items-start gap-5 text-left"
@@ -2617,6 +2642,7 @@ export default function Home() {
             </span>
           ) : followTeacher ? (
             <button onClick={() => { followRef.current = false; setFollowTeacher(false); }}
+              data-tour="follow"
               title={t("Stop following the teacher's page, scrolling and playback")}
               className="cp-glass flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full"
               style={{ color: 'var(--accent-fg)' }}>
@@ -2624,7 +2650,7 @@ export default function Home() {
               {t('Following teacher')} <span className="font-normal opacity-70">· {t('Stop')}</span>
             </button>
           ) : (
-            <button onClick={resumeFollowing}
+            <button onClick={resumeFollowing} data-tour="follow"
               title={t("Follow the teacher's page, scrolling and playback")}
               className="flex items-center gap-1.5 text-xs font-semibold px-3.5 py-1.5 rounded-full shadow-md text-white"
               style={{ background: 'var(--accent)' }}>

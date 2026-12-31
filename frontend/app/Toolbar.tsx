@@ -309,7 +309,7 @@ export default function Toolbar(p: ToolbarProps) {
 
     if (!rowTop) {
       return (
-        <button onClick={() => p.setActiveTool(id)} title={label} data-tour={id === 'pen' ? 'draw' : id === 'text' ? 'text' : undefined}
+        <button onClick={() => p.setActiveTool(id)} title={label} data-tour={id === 'pen' ? 'draw' : id === 'text' || id === 'select' ? id : undefined}
           className={`flex flex-col items-center gap-0.5 py-1.5 px-0.5 rounded-xl w-full ${base} ${
             laser  ? active ? 'bg-red-50 text-red-500' : 'text-gray-400 hover:bg-red-50 hover:text-red-400'
                    : active ? 'bg-indigo-50 text-indigo-600' : 'text-gray-400 hover:bg-black/[0.04] hover:text-gray-700'
@@ -320,7 +320,7 @@ export default function Toolbar(p: ToolbarProps) {
       );
     }
     return (
-      <button onClick={() => p.setActiveTool(id)} title={label} aria-label={label} data-tour={id === 'pen' ? 'draw' : id === 'text' ? 'text' : undefined}
+      <button onClick={() => p.setActiveTool(id)} title={label} aria-label={label} data-tour={id === 'pen' ? 'draw' : id === 'text' || id === 'select' ? id : undefined}
         className={`${p.compact ? 'w-10 h-10' : 'w-9 h-9'} rounded-lg shrink-0 ${base} ${
           laser  ? active ? 'bg-red-50 text-red-500' : 'text-gray-500 hover:bg-red-50 hover:text-red-500'
                  : active ? 'bg-indigo-50 text-indigo-600' : 'text-gray-500 hover:bg-black/[0.04] hover:text-gray-800'
@@ -812,7 +812,7 @@ export default function Toolbar(p: ToolbarProps) {
                 <span className="tabular-nums text-[12px] opacity-70">{p.participantCount}</span>
                 {(p.members ?? []).some(m => m.hand) && <span className="w-2 h-2 rounded-full bg-amber-500" />}
               </button>
-              <button onClick={p.onToggleScrollSync} aria-pressed={p.scrollSyncEnabled}
+              <button onClick={p.onToggleScrollSync} data-tour="lead" aria-pressed={p.scrollSyncEnabled}
                 title={t('Every student follows your page, scrolling and playback')} className="cp-chip h-8 px-2.5 flex items-center gap-1.5"
                 style={p.scrollSyncEnabled ? { background: 'var(--accent)', color: '#fff' } : undefined}>
                 <Icon name="sync" size={14} /><span className="text-[12px] font-medium hidden md:inline">{p.scrollSyncEnabled ? t('Everyone follows me') : t('Lead the class')}</span>
@@ -823,7 +823,7 @@ export default function Toolbar(p: ToolbarProps) {
             </>
           ) : (
             <>
-              <button onClick={p.onToggleHand} aria-pressed={p.handRaised} className="cp-chip h-8" style={p.handRaised ? { background: 'var(--pop)', color: 'var(--pop-ink)', boxShadow: 'none' } : undefined}><span key={`${p.handRaised}${p.raisedHands.length}`} className={p.handRaised || p.raisedHands.length ? "mo-hand" : "inline-flex"}><Glyph name="hand" size={14} /></span> {p.handRaised ? t('Lower') : t('Raise hand')}</button>
+              <button onClick={p.onToggleHand} data-tour="hand" aria-pressed={p.handRaised} className="cp-chip h-8" style={p.handRaised ? { background: 'var(--pop)', color: 'var(--pop-ink)', boxShadow: 'none' } : undefined}><span key={`${p.handRaised}${p.raisedHands.length}`} className={p.handRaised || p.raisedHands.length ? "mo-hand" : "inline-flex"}><Glyph name="hand" size={14} /></span> {p.handRaised ? t('Lower') : t('Raise hand')}</button>
               {p.nickname && <button onClick={p.onRename} title={t('Change name')} className="cp-btn h-8 px-2.5 rounded-full text-[12px] max-w-[110px] truncate">{p.nickname}</button>}
             </>
           )}
@@ -850,7 +850,7 @@ export default function Toolbar(p: ToolbarProps) {
               {gi > 0 && <span className={p.compact ? 'cp-sep w-px h-6 mx-1' : 'cp-sep h-px w-6 my-1'} />}
               {g.map(id => (
                 <button key={id} data-tool={id} onClick={e => pick(id, e.currentTarget)} title={label(id)} aria-label={label(id)}
-                  data-tour={id === 'pen' ? 'draw' : id === 'text' ? 'text' : undefined}
+                  data-tour={id === 'pen' ? 'draw' : id === 'text' || id === 'select' ? id : undefined}
                   className="cp-btn w-10 h-10" style={p.activeTool === id ? { color: id === 'laser' ? '#e5484d' : 'var(--cp-ink)' } : undefined}>
                   <Icon name={id} size={19} />
                 </button>
@@ -862,7 +862,7 @@ export default function Toolbar(p: ToolbarProps) {
             title={t('Color and size')} aria-label={t('Color and size')} className="w-10 h-10 grid place-items-center rounded-xl transition-transform active:scale-90 shrink-0">
             <span key={swatch} className="block w-[22px] h-[22px] rounded-full cp-pop" style={{ background: swatch, boxShadow: '0 0 0 2px var(--cp-glass-strong), 0 0 0 3px var(--cp-hair)' }} />
           </button>
-          <button onClick={p.onUndo} disabled={!p.canUndo} title={t('Undo (Cmd/Ctrl+Z)')} aria-label={t('Undo')} className="cp-btn w-10 h-10"><Icon name="undo" size={17} /></button>
+          <button onClick={p.onUndo} data-tour="undo" disabled={!p.canUndo} title={t('Undo (Cmd/Ctrl+Z)')} aria-label={t('Undo')} className="cp-btn w-10 h-10"><Icon name="undo" size={17} /></button>
           {!p.simple && (
             <>
               <button onClick={p.onRedo} disabled={!p.canRedo} title={t('Redo (Shift+Cmd/Ctrl+Z)')} aria-label={t('Redo')} className="cp-btn w-10 h-10"><Icon name="redo" size={17} /></button>

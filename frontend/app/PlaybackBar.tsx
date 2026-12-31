@@ -565,7 +565,7 @@ export default function PlaybackBar({ roomId, ready, version, partial, imported,
           </button>
 
           {/* Play / pause */}
-          <button onClick={toggle} disabled={!score}
+          <button onClick={toggle} disabled={!score} data-tour="play"
             title={playing ? t('Pause') + ' (Space)' : t('Play the score') + ' (Space)'}
             aria-label={playing ? t('Pause') : t('Play the score')}
             className="w-11 h-11 rounded-full grid place-items-center shrink-0 disabled:opacity-40 transition-transform active:scale-90"

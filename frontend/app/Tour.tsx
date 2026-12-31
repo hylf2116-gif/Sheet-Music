@@ -57,6 +57,7 @@ export default function Tour({ steps, onClose, startAt = 0 }: {
   // Steps that wait for a real action move on by themselves.
   useEffect(() => {
     if (!s.waitFor) return;
+    s.waitFor(); // lets the step note where things stood when it began
     let timer: ReturnType<typeof setTimeout> | undefined;
     const iv = setInterval(() => {
       if (s.waitFor!()) {
@@ -79,7 +80,7 @@ export default function Tour({ steps, onClose, startAt = 0 }: {
   const centered = !s.target;
 
   return (
-    <div role="dialog" aria-label={t('Quick tour')} style={{ position: 'fixed', inset: 0, zIndex: 70, pointerEvents: 'none' }}>
+    <div role="dialog" data-guide aria-label={t('Quick tour')} style={{ position: 'fixed', inset: 0, zIndex: 70, pointerEvents: 'none' }}>
       {centered && <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,15,30,0.35)', pointerEvents: 'auto' }} />}
       {rect && (
         <div style={{

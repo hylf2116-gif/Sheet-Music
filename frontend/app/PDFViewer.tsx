@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cleanScan, cleanScoreOn } from '../lib/cleanScan';
 import type { SymbolId } from './symbols';
 import { SymbolShape, makeSymbolAnnotation, isSymbolId } from './SymbolPalette';
@@ -1418,10 +1418,20 @@ export default function PDFViewer({
       if (!s.points?.length) return null;
       // Highlighter: translucent and multiplied onto the score, so black notes stay readable underneath.
       const hl = s.highlighter ? { strokeOpacity: s.opacity ?? 0.4, mixBlendMode: 'multiply' as const } : {};
-      return <path key={s.id} d={smoothPath(s.points)} fill="none" stroke={s.color} {...stroke}
+      const d = smoothPath(s.points);
+      const line = <path key={s.id} d={d} fill="none" stroke={s.color} {...stroke}
         strokeOpacity={hl.strokeOpacity} strokeLinecap="round" strokeLinejoin="round"
         className={s.highlighter ? 'hl-mark' : undefined}
         style={{ ...glow, mixBlendMode: hl.mixBlendMode }} onClick={() => onShapeClick(s.id)} />;
+      if (activeTool !== 'select') return line;
+      // a wide invisible line, so a thin stroke is easy to pick (most of all with a finger)
+      return (
+        <Fragment key={s.id}>
+          {line}
+          <path d={d} fill="none" stroke="transparent" strokeWidth={Math.max(18, s.strokeWidth || 2)} vectorEffect="non-scaling-stroke"
+            style={{ pointerEvents: 'stroke', cursor: 'pointer' }} onClick={() => onShapeClick(s.id)} />
+        </Fragment>
+      );
     }
     if (s.type === 'text') {
       if (textEdit?.id === s.id) return null; // being edited in the text box
