@@ -254,8 +254,10 @@ const upload = multer({
   storage,
   limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024, files: 1 },
   fileFilter: (req, file, cb) => {
-    if (file.mimetype === 'application/pdf') cb(null, true);
-    else cb(new Error('Only PDF files are allowed'));
+    // Some phone browsers (WeChat) send a PDF without its proper type or name, so the
+    // file itself is checked once it has arrived (isPdfFile).
+    if (/^(image|video|audio|text)\//.test(file.mimetype)) cb(new Error('Only PDF files are allowed'));
+    else cb(null, true);
   },
 });
 
@@ -383,6 +385,16 @@ app.post('/demo-room', createRoomLimit, async (req, res) => {
   res.json({ roomId, hostToken, pdfUrl: `/uploads/${file}`, scoreName: 'Practice Score' });
 });
 
+/** A real PDF says so near its start. */
+function isPdfFile(file) {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const head = Buffer.alloc(1024);
+    const n = fs.readSync(fd, head, 0, head.length, 0);
+    return head.subarray(0, n).includes('%PDF-');
+  } finally { fs.closeSync(fd); }
+}
+
 app.post('/upload', uploadLimit, (req, res, next) => {
   // Turn multer errors (too large, not a PDF) into clear JSON instead of an HTML error page.
   upload.single('pdf')(req, res, (err) => {
@@ -394,6 +406,10 @@ app.post('/upload', uploadLimit, (req, res, next) => {
   });
 }, (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+  if (!isPdfFile(req.file.path)) {
+    fs.unlink(req.file.path, () => {});
+    return res.status(400).json({ error: 'Only PDF files are allowed' });
+  }
   // Path only (no server name), so stored links keep working if the address changes.
   const fileUrl = `/uploads/${req.file.filename}`;
   const scoreName = req.file.originalname.replace(/\.pdf$/i, '').trim() || 'Untitled Score';

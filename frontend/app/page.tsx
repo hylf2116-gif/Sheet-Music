@@ -47,6 +47,8 @@ import { LogoMark } from './Logo';
 import HomeHero, { MovingBackground, ScoreCredit } from './HomeHero';
 import PlaybackBar from './PlaybackBar';
 import FirstTimeGuide from './FirstTimeGuide';
+import { looksLikePdf, uploadPdf } from '../lib/uploadPdf';
+import { isPhoto, photosToPdf } from '../lib/photosToPdf';
 import { uid } from '../lib/uid';
 import Tour, { type TourStep } from './Tour';
 import type { BarBox } from './PDFViewer';
@@ -258,6 +260,9 @@ function relativeTime(iso: string, t: TFunc): string {
   return new Date(iso).toLocaleDateString(t('en-US'), { month: 'short', day: 'numeric' });
 }
 
+// An upload can also start from the sidebar: bring its error message into view.
+const showError = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+
 export default function Home() {
   const t = useT();
   // Socket handlers are set up once; they read the current language through this ref.
@@ -340,6 +345,7 @@ export default function Home() {
   const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(false);
   const [uploadError, setUploadError] = useState('');
+  const [uploadPct, setUploadPct] = useState<number | null>(null); // while a score is being sent
   // Undo/redo history. Each entry is a group of changes undone/redone together
   // (one drawing = one group; one whole eraser swipe = one group).
   const [undoStack, setUndoStack] = useState<HistoryOp[][]>([]);
@@ -432,7 +438,10 @@ export default function Home() {
   const [theme, setThemeState] = useState<Theme>('auto');
   const [scoreName, setScoreName] = useState('Untitled Score');
   const [opening, setOpening] = useState<Opening | null>(null); // on the way into a room
-  const [browserTip, setBrowserTip] = useState<'export' | 'mic' | null>(null); // WeChat only
+  const [browserTip, setBrowserTip] = useState<'export' | 'mic' | 'upload' | null>(null); // WeChat only
+  const [wechat, setWechat] = useState(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- only known in the browser
+  useEffect(() => { setWechat(inWeChat()); }, []);
   const [remoteMetronomeState, setRemoteMetronomeState] = useState<MetronomeState | null>(null);
   const [hiddenOwners, setHiddenOwners] = useState<Set<string>>(new Set());
   const [layersOpen, setLayersOpen] = useState(false);
@@ -1303,59 +1312,64 @@ export default function Home() {
     setLoading(false);
   }
 
+  // One PDF, or any number of photos (they become the pages of one score).
   async function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploadError('');
-    // Same limit as the server (200 MB); checked here too so big files fail instantly.
-    if (file.size > 200 * 1024 * 1024) {
-      setUploadError('This PDF is larger than 200 MB. Try a smaller file.');
-      e.target.value = '';
-      return;
-    }
-    setLoading(true);
-    const formData = new FormData();
-    formData.append('pdf', file);
-    let url = '';
-    let uploadedName: string | undefined;
-    try {
-      const uploadRes = await fetch(backendUrl('/upload'), { method: 'POST', body: formData });
-      const body = await uploadRes.json().catch(() => ({}));
-      if (!uploadRes.ok || !body.url) throw new Error(body.error || 'Upload failed. Try again.');
-      url = body.url;
-      uploadedName = body.scoreName;
-    } catch (err) {
-      // Never create a room without a PDF.
-      setUploadError(err instanceof Error && err.message !== 'Failed to fetch' ? err.message : 'Could not reach the server. Is the backend running?');
+    const files = Array.from(e.target.files ?? []);
+    if (!files.length) return;
+    const input = e.target;
+    const fail = (message: string) => {
+      setUploadError(message);
       setLoading(false);
-      e.target.value = '';
-      return;
+      setUploadPct(null);
+      input.value = '';
+    };
+    setUploadError('');
+    setLoading(true);
+    let file = files[0];
+    if (files.every(isPhoto)) {
+      try { file = await photosToPdf(files, t('Photo score')); }
+      catch { return fail('This photo could not be opened. Try another one.'); }
+    } else if (files.length > 1) {
+      return fail('Choose one PDF, or only photos.');
+    } else if (!(await looksLikePdf(file))) {
+      return fail('Choose a PDF or photos of the score.');
     }
-    const sn = uploadedName || file.name.replace(/\.pdf$/i, '').trim() || 'Untitled Score';
-    setScoreName(sn);
-    let supabaseToken: string | null = null;
-    if (user) {
-      try { const { data } = await supabase.auth.getSession(); supabaseToken = data.session?.access_token ?? null; } catch {}
+    // Same limit as the server (200 MB); checked here too so big files fail instantly.
+    if (file.size > 200 * 1024 * 1024) return fail('This PDF is larger than 200 MB. Try a smaller file.');
+    setUploadPct(0);
+    try {
+      // Never create a room without a PDF.
+      const { url, scoreName: uploadedName } = await uploadPdf(backendUrl('/upload'), file, setUploadPct);
+      const sn = uploadedName || file.name.replace(/\.pdf$/i, '').trim() || 'Untitled Score';
+      let supabaseToken: string | null = null;
+      if (user) {
+        try { const { data } = await supabase.auth.getSession(); supabaseToken = data.session?.access_token ?? null; } catch {}
+      }
+      const res = await fetch(backendUrl('/create-room'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pdfUrl: url, scoreName: sn, creatorId: user?.id ?? null, clientId: myClientId, supabaseToken, colorMode: newRoomColorMode }),
+      }).catch(() => { throw new Error('The upload stopped. Check your internet and try again.'); });
+      const { roomId: rid, hostToken, error } = await res.json().catch(() => ({}));
+      if (!res.ok || !rid) throw new Error(error || 'Upload failed. Try again.');
+      setScoreName(sn);
+      try { localStorage.setItem(`unino_host_${rid}`, hostToken); } catch {};
+      setPdfUrl(resolvePdfUrl(url));
+      setCurrentPage(0);
+      setRoomId(rid);
+      roomIdRef.current = rid;
+      setBookmarks([]);
+      setIsHost(true);
+      setStage('room');
+      window.history.pushState({}, '', `?room=${rid}`);
+      setPendingRoomId(rid);
+      setNicknameModalDefault(getNicknameDefault());
+      setShowNicknameModal(true);
+      setLoading(false);
+      setUploadPct(null);
+    } catch (err) {
+      fail(err instanceof Error ? err.message : 'Upload failed. Try again.');
     }
-    const res = await fetch(backendUrl('/create-room'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pdfUrl: url, scoreName: sn, creatorId: user?.id ?? null, clientId: myClientId, supabaseToken, colorMode: newRoomColorMode }),
-    });
-    const { roomId: rid, hostToken } = await res.json();
-    try { localStorage.setItem(`unino_host_${rid}`, hostToken); } catch {};
-    setPdfUrl(resolvePdfUrl(url));
-    setCurrentPage(0);
-    setRoomId(rid);
-    roomIdRef.current = rid;
-    setBookmarks([]);
-    setIsHost(true);
-    setStage('room');
-    window.history.pushState({}, '', `?room=${rid}`);
-    setPendingRoomId(rid);
-    setNicknameModalDefault(getNicknameDefault());
-    setShowNicknameModal(true);
-    setLoading(false);
   }
 
   function handleIMSLPImport(data: { roomId: string; hostToken: string; pdfUrl: string; scoreName: string; imslpPageUrl?: string }) {
@@ -1903,7 +1917,7 @@ export default function Home() {
           />
         )}
         {sidebarOpen && <div className="sb-veil" onClick={() => setSidebarOpen(false)} />}
-        <input ref={sidebarUploadRef} type="file" accept=".pdf" onChange={handleUpload} className="hidden" disabled={loading} />
+        <input ref={sidebarUploadRef} type="file" multiple accept={wechat ? undefined : '.pdf,application/pdf,image/*'} onChange={handleUpload} className="hidden" disabled={loading} />
 
         <div className="relative flex-1 flex flex-col overflow-hidden">
           <MovingBackground mark />
@@ -1980,9 +1994,6 @@ export default function Home() {
 
           {/* ── Main content ── */}
           <main className="relative z-10 flex flex-col items-center justify-center px-4 sm:px-6 pt-2 pb-16 text-center flex-1">
-            {uploadError && (
-              <p role="alert" className="mo-shake text-sm mb-5 px-4 py-2.5 rounded-xl" style={{ color: '#c81e2b', background: '#fff' }}>{t(uploadError)}</p>
-            )}
 
             {/* Recent sessions — logged-in only */}
             {user && (
@@ -2071,14 +2082,20 @@ export default function Home() {
                 </div>
                 <div>
                   <h2 className="text-xl font-bold mb-2 u-text">{t('Start a session')}</h2>
-                  <p className="text-sm leading-relaxed" style={{ color: 'var(--t2)' }}>{t('Upload a PDF score and create a room. Share the link with anyone to collaborate.')}</p>
+                  <p className="text-sm leading-relaxed" style={{ color: 'var(--t2)' }}>{t('Upload a PDF or photos of a score and create a room. Share the link with anyone to collaborate.')}</p>
                 </div>
                 <ColorModePicker value={newRoomColorMode} onChange={chooseNewRoomColorMode} />
                 <label data-tour="upload" className={`w-full py-3 text-sm font-semibold text-center cursor-pointer transition-colors ${loading ? 'bg-gray-600 text-gray-400 cursor-not-allowed' : 'bg-indigo-600 hover:bg-indigo-500 text-white'}`}
                   style={{ borderRadius: 'var(--r-md)' }}>
-                  {loading ? t('Uploading…') : t('+ Upload Score')}
-                  <input type="file" accept=".pdf" onChange={handleUpload} className="hidden" disabled={loading} />
+                  {loading ? `${t('Uploading…')}${uploadPct == null ? '' : ` ${uploadPct}%`}` : t('+ Upload Score')}
+                  <input type="file" multiple accept={wechat ? undefined : '.pdf,application/pdf,image/*'} onChange={handleUpload} className="hidden" disabled={loading} />
                 </label>
+                {uploadError && <p role="alert" ref={showError} className="mo-shake w-full -mt-2 text-sm text-center" style={{ color: '#c81e2b' }}>{t(uploadError)}</p>}
+                {wechat && (
+                  <button onClick={() => setBrowserTip('upload')} className="self-center -mt-2 text-[13px] underline underline-offset-4" style={{ color: 'var(--t2)' }}>
+                    {t('Can’t choose a file in WeChat?')}
+                  </button>
+                )}
                 <button onClick={openPracticeRoom} className="self-center -mt-2 text-[13px] font-medium underline-offset-4 hover:underline" style={{ color: 'var(--accent-fg)' }}>
                   {t('First time? Learn it on a practice score')} →
                 </button>
@@ -2162,6 +2179,7 @@ export default function Home() {
           />
         )}
 
+        {browserTip && <BrowserTip reason={browserTip} isHost={false} onClose={() => setBrowserTip(null)} />}
         {accountPanel && user && (
           <AccountPanel
             user={user}

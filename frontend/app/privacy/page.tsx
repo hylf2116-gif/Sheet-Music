@@ -13,7 +13,8 @@ export default function Privacy() {
 
       <h2>What we keep</h2>
       <ul>
-        <li><b>Scores you upload or import</b> (PDF files) and the bar and note recognition made from them.</li>
+        <li><b>Scores you upload or import</b> (PDF files, or photos, which your browser turns into a PDF before sending; the place and time stored in a photo
+          are not sent) and the bar and note recognition made from them.</li>
         <li><b>Lesson rooms</b>: the marks drawn on the score, chat messages (the last 500 per room), the score name and
           the student name the teacher gives it.</li>
         <li><b>Names you type</b> when you join a room. You do not need to give your real name.</li>

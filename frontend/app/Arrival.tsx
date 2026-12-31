@@ -98,7 +98,7 @@ export function ConnectionNotice({ socket }: { socket: Socket }) {
 }
 
 /** How to leave WeChat's browser for the phone's own one. */
-export function BrowserTip({ reason, isHost, onClose }: { reason: 'export' | 'mic'; isHost: boolean; onClose: () => void }) {
+export function BrowserTip({ reason, isHost, onClose }: { reason: 'export' | 'mic' | 'upload'; isHost: boolean; onClose: () => void }) {
   const t = useT();
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.6)' }}
@@ -106,12 +106,16 @@ export function BrowserTip({ reason, isHost, onClose }: { reason: 'export' | 'mi
       <div role="dialog" aria-modal="true" className="unino-modal w-full max-w-sm rounded-2xl p-6 shadow-2xl"
         style={{ backgroundColor: 'var(--modal-bg)', border: '1px solid var(--border-md)', color: 'var(--t)' }}>
         <h2 style={{ fontSize: 17, fontWeight: 600, marginBottom: 8 }}>
-          {reason === 'export' ? t('WeChat can’t save this file') : t('WeChat can’t use the microphone here')}
+          {reason === 'upload' ? t('Upload from your browser') : reason === 'export' ? t('WeChat can’t save this file') : t('WeChat can’t use the microphone here')}
         </h2>
         <ol style={{ fontSize: 15, lineHeight: 1.9, paddingLeft: 20, listStyle: 'decimal', marginBottom: 12 }}>
           <li>{t('Tap ··· at the top right of WeChat')}</li>
           <li>{t('Choose “Open in browser”')}</li>
+          {reason === 'upload' && <li>{t('Tap “Upload Score” there')}</li>}
         </ol>
+        {reason === 'upload' && (
+          <p style={{ fontSize: 13, color: 'var(--t3)', marginBottom: 14 }}>{t('Is the PDF in a WeChat chat? Open it there, tap ··· and save it to your phone first.')}</p>
+        )}
         {isHost && (
           <p style={{ fontSize: 13, color: 'var(--t3)', marginBottom: 14 }}>{t('Sign in there to stay the host.')}</p>
         )}
