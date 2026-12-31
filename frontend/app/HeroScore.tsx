@@ -8,6 +8,7 @@ import { SYMBOL_DEFS, type SymbolId } from './symbols';
 import { useT } from '../lib/i18n';
 import type { MyInstrument } from '../lib/instruments';
 import { PIECES, STAY } from './heroPieces';
+import { useHeroPlay } from './HeroPlay';
 
 const W = 1548, H = 1180;           // one sheet, in the units the marks below use
 const PAGES = [1, 2, 3];
@@ -24,10 +25,13 @@ function Stamp({ id, x, y }: { id: SymbolId; x: number; y: number }) {
 }
 
 // Mount it with key={instrument}: a new instrument starts from its first page
-export default function HeroScore({ instrument }: { instrument: MyInstrument }) {
+// `live`: a visitor can play it and draw on it
+export default function HeroScore({ instrument, live = false }: { instrument: MyInstrument; live?: boolean }) {
   const t = useT();
   const MARKS = PIECES[instrument]!.pages;
   const box = useRef<HTMLDivElement>(null);
+  const held = useRef(false), page = useRef(0), toFirst = useRef(() => {});
+  const { drawn, layer, caption } = useHeroPlay(live ? instrument : null, held, page, toFirst);
 
   useEffect(() => {
     const root = box.current;
@@ -54,7 +58,7 @@ export default function HeroScore({ instrument }: { instrument: MyInstrument }) 
       else e.style.strokeDashoffset = String(1 - k);
     });
     let front = 0, cleared = true;
-    function draw(clock: number) {
+    function draw(clock: number, time = clock) {
       const p = Math.floor(clock / STAY) % PAGES.length, s = clock % STAY;
       if (p !== front) {
         // The front sheet swings out and goes to the back of the pile
@@ -63,7 +67,7 @@ export default function HeroScore({ instrument }: { instrument: MyInstrument }) 
           e.classList.toggle('hs-out', i === front);
         });
         count.textContent = `${p + 1} / ${PAGES.length}`;
-        front = p; cleared = false;
+        front = page.current = p; cleared = false;
       }
       if (!cleared && s > 0.9) { MARKS.forEach((_, i) => { if (i !== p) drawMarks(i, 0); }); cleared = true; }
       drawMarks(p, s);
@@ -86,17 +90,29 @@ export default function HeroScore({ instrument }: { instrument: MyInstrument }) 
           const k = ease((s - since - 0.2) / 1);
           pos = [pos[0] + (REST[who][0] - pos[0]) * k, pos[1] + (REST[who][1] - pos[1]) * k];
         }
-        const sway = Math.sin(clock * 1.7 + who * 2) * 4;
+        const sway = Math.sin(time * 1.7 + who * 2) * 4;
         pen.setAttribute('transform', `translate(${pos[0].toFixed(1)} ${(pos[1] + sway).toFixed(1)}) scale(2.7)`);
       });
     }
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) { draw(STAY - 0.1); return; }
     // Runs only while it is on screen
-    let raf = 0, clock = 0, last = 0;
+    let raf = 0, clock = 0, last = 0, stay = 0;   // stay: seconds on this sheet while it is held
+    toFirst.current = () => { clock = stay = 0; draw(0); };
     const frame = (now: number) => {
-      clock = (clock + Math.max(0, Math.min(now - last, 100)) / 1000) % LOOP;
+      const dt = Math.max(0, Math.min(now - last, 100)) / 1000;
+      const ink = sheets[front].querySelector('svg')!;
       last = now;
-      draw(clock);
+      if (held.current) {
+        // A visitor is playing or drawing: the marking goes on, over and over, without turning the page
+        stay = stay + dt > STAY + 2 ? 0 : stay + dt;
+        clock = front * STAY + Math.min(stay, STAY - 0.01);
+        ink.style.opacity = stay > STAY + 1.5 ? String((STAY + 2 - stay) * 2) : '';
+      } else {
+        clock = (clock + dt) % LOOP;
+        stay = clock % STAY;
+        ink.style.opacity = '';
+      }
+      draw(clock, now / 1000);
       raf = requestAnimationFrame(frame);
     };
     const seen = new IntersectionObserver(([e]) => {
@@ -109,7 +125,8 @@ export default function HeroScore({ instrument }: { instrument: MyInstrument }) 
   }, [instrument]);
 
   return (
-    <div className="hs" ref={box} aria-hidden>
+    <>
+    <div className="hs" ref={box} aria-hidden data-drawn={drawn || undefined}>
       {PAGES.map((n, p) => (
         <div key={n} className="hs-sheet" data-sheet data-pos={p}>
           {/* eslint-disable-next-line @next/next/no-img-element -- small, already the right size */}
@@ -135,7 +152,10 @@ export default function HeroScore({ instrument }: { instrument: MyInstrument }) 
           );
         })}
       </svg>
+      {layer}
       <span className="hs-count" data-count>1 / {PAGES.length}</span>
     </div>
+    {caption}
+    </>
   );
 }

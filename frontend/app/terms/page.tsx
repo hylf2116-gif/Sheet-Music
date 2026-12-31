@@ -31,7 +31,7 @@ export default function Terms() {
       <p>Unino is provided “as is”. We work to keep it running and your data safe, but we cannot promise it will
         never be unavailable or lose data, so keep your own copy of important scores (Export PDF).</p>
 
-      <h2>Contact</h2>
+      <h2 id="contact">Contact</h2>
       <p><b>Harry F</b>, <b>hfunino2026@gmail.com</b>.</p>
     </LegalPage>
   );

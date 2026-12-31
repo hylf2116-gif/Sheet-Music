@@ -21,6 +21,7 @@ import NicknameModal from './NicknameModal';
 import { OpeningScreen, MoveScreen, ConnectionNotice, BrowserTip, inWeChat, type Opening } from './Arrival';
 import RaisedHandsPanel from './RaisedHandsPanel';
 import { upsertSession, fetchRecentSessions, deleteSession, type RecentSession } from '../lib/sessions';
+import { IntroDemos, IntroLead, IntroSteps } from './HomeIntro';
 import { InviteDialog, MyHomework, StudentsPanel } from './Homework';
 import { EMPTY_STUDIO, fetchStudio, type Studio } from '../lib/studio';
 import { fetchMyRooms, hasHostToken, deleteRoomForEveryone, loadPinned, savePinned, type LibraryRoom } from '../lib/library';
@@ -1977,6 +1978,12 @@ export default function Home() {
 
   // ── HOME ──────────────────────────────────────────────────────────────────
   if (stage === 'home') {
+    const guest = !user && !authLoading;
+    const goToCard = (id: string) => {
+      const card = document.getElementById(id);
+      card?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      card?.querySelector<HTMLInputElement>('input[type="text"]')?.focus({ preventScroll: true });
+    };
     const displayName =
       ((user?.user_metadata?.full_name as string) ?? '').split(' ')[0] ||
       publicName(user);
@@ -2005,6 +2012,7 @@ export default function Home() {
           <HomeHero
             title={user ? (displayName ? t('Welcome back, {name}', { name: displayName }) : t('Welcome back')) : t('Annotate Music')}
             highlight={user ? undefined : t('Together')}
+            lead={guest && <IntroLead onStart={() => goToCard('start-card')} onJoin={() => goToCard('join-card')} onTry={openPracticeRoom} />}
             header={
           <header className="uh-head">
             <div className="flex items-center gap-2.5">
@@ -2131,9 +2139,11 @@ export default function Home() {
               </div>
             )}
 
+            {guest && lastRooms.length === 0 && <><IntroDemos /><IntroSteps /></>}
+
             {/* Action cards — always shown */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5 w-full max-w-[1072px]">
-              <div className="mo-rise mo-card p-6 sm:p-8 flex flex-col items-start gap-5 text-left"
+              <div id="start-card" className="mo-rise mo-card p-6 sm:p-8 flex flex-col items-start gap-5 text-left"
                 style={{ ['--i' as string]: 3, background: 'var(--modal-bg)', boxShadow: 'var(--shadow-sm)', border: '1px solid var(--border)', borderRadius: 'var(--r-xl)' }}>
                 <div className="mo-icon w-14 h-14 flex items-center justify-center"
                   style={{ borderRadius: 'var(--r-lg)', background: 'var(--accent-bg)', border: '1px solid rgba(var(--accent-rgb),0.2)' }}>
@@ -2148,7 +2158,7 @@ export default function Home() {
                   <h2 className="text-xl font-bold mb-2 u-text">{t('Start a session')}</h2>
                   <p className="text-sm leading-relaxed" style={{ color: 'var(--t2)' }}>{t('Upload a PDF or photos of a score and create a room. Share the link with anyone to collaborate.')}</p>
                 </div>
-                <ColorModePicker value={newRoomColorMode} onChange={chooseNewRoomColorMode} />
+                {!guest && <ColorModePicker value={newRoomColorMode} onChange={chooseNewRoomColorMode} />}
                 <label data-tour="upload" className={`w-full py-3 text-sm font-semibold text-center cursor-pointer transition-colors ${loading ? 'bg-gray-600 text-gray-400 cursor-not-allowed' : 'bg-indigo-600 hover:bg-indigo-500 text-white'}`}
                   style={{ borderRadius: 'var(--r-md)' }}>
                   {loading ? `${t('Uploading…')}${uploadPct == null ? '' : ` ${uploadPct}%`}` : t('+ Upload Score')}
@@ -2163,9 +2173,15 @@ export default function Home() {
                 <button onClick={openPracticeRoom} className="self-center -mt-2 text-[13px] font-medium underline-offset-4 hover:underline" style={{ color: 'var(--accent-fg)' }}>
                   {t('First time? Learn it on a practice score')} →
                 </button>
+                {guest && (
+                  <details className="hi-colors">
+                    <summary>{t('Choose who draws in which color')}</summary>
+                    <ColorModePicker value={newRoomColorMode} onChange={chooseNewRoomColorMode} />
+                  </details>
+                )}
               </div>
 
-              <div className="mo-rise mo-card p-6 sm:p-8 flex flex-col items-start gap-5 text-left"
+              <div id="join-card" className="mo-rise mo-card p-6 sm:p-8 flex flex-col items-start gap-5 text-left"
                 style={{ ['--i' as string]: 4, background: 'var(--modal-bg)', boxShadow: 'var(--shadow-sm)', border: '1px solid var(--border)', borderRadius: 'var(--r-xl)' }}>
                 <div className="mo-icon w-14 h-14 flex items-center justify-center"
                   style={{ borderRadius: 'var(--r-lg)', background: 'color-mix(in srgb, var(--pop) 18%, transparent)', border: '1px solid color-mix(in srgb, var(--pop) 45%, transparent)' }}>
@@ -2212,6 +2228,11 @@ export default function Home() {
 
           <footer className="relative z-10 text-center text-sm px-6 pb-8" style={{ color: 'var(--page-ink)' }}>
             {t('Built for musicians')}
+            <nav className="flex justify-center gap-5 my-2">
+              {[['/privacy', t('Privacy')], ['/terms', t('Terms')], ['/terms#contact', t('Contact')]].map(([href, label]) => (
+                <a key={href} href={href} className="py-1.5 hover:underline" style={{ color: 'inherit' }}>{label}</a>
+              ))}
+            </nav>
             <div className="text-xs mt-1" style={{ opacity: 0.75 }}>
               {t('Musical notation glyphs:')} <a href="/licenses/Bravura-LICENSE.txt" target="_blank" rel="noopener" style={{ color: 'inherit', textDecoration: 'underline' }}>Bravura</a> &amp; <a href="/licenses/STIXTwo-LICENSE.txt" target="_blank" rel="noopener" style={{ color: 'inherit', textDecoration: 'underline' }}>STIX Two</a> (SIL OFL 1.1)<br />
               <ScoreCredit />

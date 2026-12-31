@@ -112,7 +112,7 @@ export function ScoreCredit() {
   );
 }
 
-export default function HomeHero({ header, title, highlight }: { header: ReactNode; title: string; highlight?: string }) {
+export default function HomeHero({ header, title, highlight, lead }: { header: ReactNode; title: string; highlight?: string; lead?: ReactNode }) {
   const ref = useRef<HTMLElement>(null);
   const { shown } = useDemo();
   // The score leans a little towards the mouse, anywhere on the page
@@ -128,12 +128,13 @@ export default function HomeHero({ header, title, highlight }: { header: ReactNo
   return (
     <section className="uh" ref={ref}>
       {header}
-      <div className="uh-body">
+      <div className={lead ? 'uh-body uh-has-lead' : 'uh-body'}>
         <h1 className={highlight ? 'uh-pen' : 'uh-pen uh-one'}>
           <span className="uh-line"><span>{title}</span></span>
           {highlight && <span className="uh-line uh-two"><span>{highlight}</span></span>}
         </h1>
-        <div className="uh-score"><HeroScore key={shown} instrument={shown} /></div>
+        {lead}
+        <div className="uh-score"><HeroScore key={`${shown}${!!lead}`} instrument={shown} live={!!lead} /></div>
         <InstrumentChoice />
       </div>
     </section>
