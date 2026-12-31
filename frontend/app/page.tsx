@@ -47,6 +47,7 @@ import { LogoMark } from './Logo';
 import HomeHero, { MovingBackground, ScoreCredit } from './HomeHero';
 import PlaybackBar from './PlaybackBar';
 import FirstTimeGuide from './FirstTimeGuide';
+import { accountLabel, publicName } from '../lib/account';
 import { looksLikePdf, uploadPdf } from '../lib/uploadPdf';
 import { deviceRooms, forgetDeviceRoom, rememberRoom, type DeviceRoom } from '../lib/deviceRooms';
 import { isPhoto, photosToPdf } from '../lib/photosToPdf';
@@ -684,7 +685,7 @@ export default function Home() {
     lastPitchEmitRef.current = now;
     const senderName =
       (user?.user_metadata?.full_name as string | undefined)?.trim() ||
-      user?.email?.split('@')[0] || 'Guest';
+      publicName(user) || 'Guest';
     socket.emit('pitch-update', {
       roomId,
       senderName,
@@ -945,7 +946,7 @@ export default function Home() {
   function getInitial() {
     const name = user?.user_metadata?.full_name as string | undefined;
     if (name) return name[0].toUpperCase();
-    if (user?.email) return user.email[0].toUpperCase();
+    if (user?.email) return (publicName(user)[0] ?? '♪').toUpperCase();
     return '?';
   }
 
@@ -1280,7 +1281,7 @@ export default function Home() {
   function getNicknameDefault() {
     try { const s = localStorage.getItem('unino_nickname'); if (s) return s; } catch {}
     const firstName = ((user?.user_metadata?.full_name as string) || '').split(' ')[0] || '';
-    return firstName || user?.email?.split('@')[0] || '';
+    return firstName || publicName(user) || '';
   }
 
   // A lesson moves from WeChat to the phone's browser: this page is loaded anew with a one-time code
@@ -1499,7 +1500,7 @@ export default function Home() {
 
   function handleSendChat(text: string) {
     if (!roomId) return;
-    const senderName = nickname || (user?.user_metadata?.full_name as string | undefined)?.trim() || user?.email?.split('@')[0] || 'Guest';
+    const senderName = nickname || (user?.user_metadata?.full_name as string | undefined)?.trim() || publicName(user) || 'Guest';
     // Optimistic: show own message immediately without waiting for server echo
     const optimisticMsg: ChatMessage = {
       id: `local-${Date.now()}-${Math.random()}`,
@@ -1959,7 +1960,7 @@ export default function Home() {
   if (stage === 'home') {
     const displayName =
       ((user?.user_metadata?.full_name as string) ?? '').split(' ')[0] ||
-      user?.email?.split('@')[0];
+      publicName(user);
 
     return (
       <div className="unino-page uh-page min-h-screen flex" style={{ color: 'var(--t)' }}>
@@ -2006,10 +2007,10 @@ export default function Home() {
                       style={{ backgroundColor: 'var(--modal-bg)', border: '1px solid var(--border-md)', borderRadius: 'var(--r-lg)', boxShadow: 'var(--shadow-lg)' }}>
                       <div className="px-4 py-2.5 mb-1" style={{ borderBottom: '1px solid var(--divider)' }}>
                         <p className="text-sm font-medium text-white truncate">
-                          {(user.user_metadata?.full_name as string) || user.email}
+                          {(user.user_metadata?.full_name as string) || accountLabel(user)}
                         </p>
                         {user.user_metadata?.full_name && (
-                          <p className="text-xs text-gray-500 truncate mt-0.5">{user.email}</p>
+                          <p className="text-xs text-gray-500 truncate mt-0.5">{accountLabel(user)}</p>
                         )}
                       </div>
                       {([
@@ -2845,7 +2846,7 @@ export default function Home() {
           onClose={() => { setPitchLiveOpen(false); setPitchShareEnabled(false); }}
           myName={
             (user?.user_metadata?.full_name as string | undefined)?.split(' ')[0] ||
-            user?.email?.split('@')[0] || 'Me'
+            publicName(user) || 'Me'
           }
         />
       )}

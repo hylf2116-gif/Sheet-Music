@@ -14,6 +14,7 @@ import sys
 import traceback
 import xml.etree.ElementTree as ET
 
+import cv2
 import numpy as np
 import pypdfium2 as pdfium
 
@@ -43,6 +44,21 @@ def config():
         segnet_use_gpu=os.environ.get("HOMR_GPU", "1") != "0" and (hm.coreml_available() or hm.cuda_available()),
         coreml_encoder=False, title_detection=False,
     )
+
+
+def even_light(gray):
+    """Photos of a book have shadows (the fold, a hand), and a shadow can look like printed ink.
+    Divide by the brightness of the paper around each spot. A clean scan stays as it is.
+    Returns the picture and whether the light was bad (then the AI should read the even one too)."""
+    h, w = gray.shape
+    small = cv2.resize(gray, (max(1, w // 4), max(1, h // 4)), interpolation=cv2.INTER_AREA)
+    paper = cv2.medianBlur(cv2.dilate(small, np.ones((9, 9), np.uint8)), 61)
+    if paper.min() >= 250:
+        return gray, False
+    dark, bright = np.percentile(paper, (5, 95))
+    paper = cv2.resize(paper, (w, h)).astype(np.float32)
+    even = np.clip(gray / np.maximum(paper, 1) * 255, 0, 255).astype(np.uint8)
+    return even, bool(dark < 0.45 * bright)
 
 
 BAR_SYMBOLS = ("barline", "repeatEnd", "repeatStart", "repeatEndStart", "bolddoublebarline", "doublebarline")
@@ -100,6 +116,36 @@ def find_bar_lines(gray, x0, x1, ytop, ybot, unit):
     return [x for x in xs if x < x1 - 1.0 * unit]
 
 
+def leaning_bar_lines(gray, staff, to_input):
+    """Bar lines of one staff on a photographed page, where the staff bends and the bar lines lean.
+    The staff is pulled straight first, then the lean that shows the clearest lines is used."""
+    pts = [(to_input((float(p.x), float(p.y[0]))), to_input((float(p.x), float(p.y[-1])))) for p in staff.grid]
+    pts.sort(key=lambda p: p[0][0])
+    xs = np.array([p[0][0] for p in pts]); tops = np.array([p[0][1] for p in pts]); bots = np.array([p[1][1] for p in pts])
+    height = int(np.median(bots - tops))
+    first = staff.grid[0]
+    unit = max(3.0, (to_input((float(first.x), float(first.y[4])))[1] - to_input((float(first.x), float(first.y[0])))[1]) / 4)
+    if len(xs) < 2 or height < 4 or xs[-1] - xs[0] < 10 * unit:
+        return []
+    x0, x1 = int(xs[0]), int(xs[-1])
+    cols = np.arange(x0, x1)
+    depth = (np.arange(height) + 0.5) / height
+    best, found = -1.0, []
+    for lean in np.arange(-0.10, 0.101, 0.01):
+        mx = cols[None, :] + (depth[:, None] - 0.5) * height * lean
+        top, bot = np.interp(mx, xs, tops), np.interp(mx, xs, bots)
+        my = top + (bot - top) * depth[:, None]
+        flat = cv2.remap(gray, mx.astype(np.float32), my.astype(np.float32), cv2.INTER_LINEAR, borderValue=255)
+        flat = cv2.erode(flat, np.ones((1, 3), np.uint8))   # a pixel of play to each side
+        flat = np.where(flat < 170, 0, 255).astype(np.uint8)
+        lines = find_bar_lines(flat, 0, flat.shape[1], 0, height, unit)
+        dark = (flat == 0).mean(axis=0)
+        score = sum(float(dark[max(0, int(x) - 2):int(x) + 3].max()) ** 8 for x in lines)
+        if score > best + 1e-6:
+            best, found = score, [x0 + x for x in lines]
+    return found
+
+
 def choose(cands, est):
     """Pick len(est) of the candidate x positions, in order, closest to the estimates (DP)."""
     n, m = len(est), len(cands)
@@ -140,7 +186,7 @@ def measure_boxes(multi_staffs, voices, to_input, gray, voted=None):
                 xs.append(s.image_coordinates[0] if s.image_coordinates else None)
             has_notes = False
         else:
-            has_notes = True
+            has_notes = has_notes or is_music(s)   # an ending bracket or a clef alone is not a bar
     if bars or has_notes:
         systems.append((bars + (1 if has_notes else 0), xs))
     if voted:
@@ -171,6 +217,11 @@ def measure_boxes(multi_staffs, voices, to_input, gray, voted=None):
             _, by0 = to_input((0.0, float(bottom.min_y)))
             more = find_bar_lines(gray, x0, x1, y0, sy1, unit) + find_bar_lines(gray, x0, x1, by0, y1, unit)
             lines = sorted(set(lines) | set(more))
+        if len(lines) < n - 1:   # a photo: bent staves and leaning lines
+            tall = max(row.staffs, key=lambda q: (len(q.grid[0].y), q.max_y))
+            lines = leaning_bar_lines(gray, tall, to_input)
+            if len(lines) < n - 1 and tall is not top:
+                lines = sorted(set(lines) | set(leaning_bar_lines(gray, top, to_input)))
         if len(lines) >= n - 1:
             inner = choose(lines, sorted(est))
             checks.append(1.0)
@@ -270,20 +321,46 @@ FULL_SCORE_STAVES = 5
 
 def joined_at_left(gray, upper, lower, to_input):
     """True if one printed line at the left edge runs through the whole gap between two staves."""
-    ux, uy = to_input((float(upper.min_x), float(upper.max_y)))
-    lx, ly = to_input((float(lower.min_x), float(lower.min_y)))
-    _, utop = to_input((float(upper.min_x), float(upper.min_y)))
-    unit = max(3.0, (uy - utop) / 4)
+    u, l = upper.grid[0], lower.grid[0]   # heights at the start of the line: the page may be tilted
+    ux, uy = to_input((float(u.x), float(u.y[-1])))
+    lx, ly = to_input((float(l.x), float(l.y[0])))
+    unit = max(3.0, (to_input((float(u.x), float(u.y[4])))[1] - to_input((float(u.x), float(u.y[0])))[1]) / 4)
     ya, yb = int(uy + 0.3 * unit), int(ly - 0.3 * unit)
     x0, x1 = max(0, int(min(ux, lx) - 3 * unit)), min(gray.shape[1], int(max(ux, lx) + 2 * unit))
     if yb - ya < unit or x1 <= x0:
         return False
-    dark = gray[ya:yb, x0:x1] < 150
-    # a scan can lean a little: a pixel also counts when a direct neighbour is dark
-    wide = dark.copy()
-    wide[:, 1:] |= dark[:, :-1]
-    wide[:, :-1] |= dark[:, 1:]
-    return bool(wide.mean(axis=0).max() >= 0.95)
+    # The real line touches the staves: their lines start on it. The edge of the paper, a fold or a
+    # shadow runs past them with a gap in between. On a photo the line leans, so try a few slants.
+    dark = np.pad(gray[ya:yb, x0:x1] < 150, 1)
+    dark = dark[1:-1, 1:-1] | dark[1:-1, :-2] | dark[1:-1, 2:]   # one pixel of play to each side
+    h, w = dark.shape
+    down = np.arange(h)
+    for lean in sorted(np.arange(-0.10, 0.101, 0.01), key=abs):
+        cols = np.arange(w)[None, :] + np.round((down - h / 2) * lean).astype(int)[:, None]
+        hit = dark[down[:, None], np.clip(cols, 0, w - 1)] & (cols >= 0) & (cols < w)
+        for k in np.flatnonzero(hit.mean(axis=0) >= 0.95):
+            at = x0 + int(k)
+            if touches(gray, int(at - h / 2 * lean), uy, unit) and touches(gray, int(at + h / 2 * lean), ly, unit):
+                return True
+    return False
+
+
+def touches(gray, x, y, unit):
+    """True if a staff line at height y starts at x (dark without a gap to the right)."""
+    strip = gray[max(0, int(y - 1.2 * unit)):int(y + 1.2 * unit), x:int(x + 2.5 * unit)] < 205   # staff lines are faint in a blurred photo
+    if not strip.size:
+        return False
+    strip = strip[:, int(np.argmax(strip.any(axis=0))) if strip[:, :3].any() else 0:]   # up to 2 pixels beside it
+    # follow the line pixel by pixel, one row up or down at a time (photos lean and bend)
+    reach = strip[:, 0].copy()
+    for c in range(1, strip.shape[1]):
+        near = reach.copy()
+        near[1:] |= reach[:-1]
+        near[:-1] |= reach[1:]
+        reach = near & strip[:, c]
+        if not reach.any():
+            return False
+    return True
 
 
 def join_full_score(multi_staffs, to_input, gray):
@@ -346,6 +423,99 @@ def missed_staves(row, to_input, gray):
         lines = int(rows[0]) + int(np.sum(rows[1:] & ~rows[:-1]))
         out += [k + 1] * (lines // 5)
     return out
+
+
+# -- Small staves -----------------------------------------------------------------------
+# In accompanied music the solo line is often printed smaller than the piano, and homr can overlook
+# it: the pupil's own melody would be missing. Look for it in the white space next to each system.
+
+def five_lines(dark, unit):
+    """dark: how much of the width each row covers. Rows of five even lines, or None."""
+    on = dark > 0.6
+    peaks, i = [], 0
+    while i < len(on):
+        if on[i]:
+            j = i
+            while j + 1 < len(on) and on[j + 1]:
+                j += 1
+            if j - i < 0.45 * unit:   # a thick bar is no staff line
+                peaks.append((i + j) / 2)
+            i = j + 1
+        else:
+            i += 1
+    if len(peaks) != 5:   # six lines are guitar tablature; fewer are something else
+        return None
+    gaps = np.diff(peaks)
+    gap = float(gaps.mean())
+    if not 0.4 * unit <= gap <= 1.15 * unit or np.abs(gaps - gap).max() > max(1.5, 0.2 * gap):
+        return None
+    return peaks
+
+
+def small_staff_beside(gray, to_input, staff, room, above):
+    """A printed staff in the `room` pixels above (or below) a known one, as a Staff, or None."""
+    line = 0 if above else -1
+    pts = [(p, to_input((float(p.x), float(p.y[line])))) for p in staff.grid]
+    first = staff.grid[0]
+    unit = max(3.0, (to_input((float(first.x), float(first.y[4])))[1] - to_input((float(first.x), float(first.y[0])))[1]) / 4)
+    if room < 5 * unit or len(pts) < 2:
+        return None
+    xs = np.array([q[0] for _, q in pts])
+    ys = np.array([q[1] for _, q in pts])
+    if (np.diff(xs) <= 0).any():
+        return None
+    cols = np.arange(int(xs[0] + 2 * unit), int(xs[-1] - unit))
+    away = np.arange(int(1.2 * unit), int(min(room, 22 * unit)))
+    if len(cols) < 20 * unit or len(away) < 3 * unit:
+        return None
+    # the white space, pulled straight along the known staff
+    base = np.interp(cols, xs, ys)
+    my = (base[None, :] - away[:, None]) if above else (base[None, :] + away[:, None])
+    flat = cv2.remap(gray, np.broadcast_to(cols, my.shape).astype(np.float32), my.astype(np.float32),
+                     cv2.INTER_LINEAR, borderValue=255)
+    ink = cv2.erode(flat, np.ones((3, 1), np.uint8)) < 170   # a pixel of play up and down
+    at = five_lines(ink.mean(axis=1), unit)
+    if at is None:
+        return None
+    dist = [away[0] + a for a in at]
+    lines = [-d for d in reversed(dist)] if above else dist
+    grid = []
+    for (p, (x, y)) in pts:
+        scale = (to_input((float(p.x), float(p.y[line]) + 100))[1] - y) / 100
+        grid.append(StaffPoint(p.x, [float(p.y[line] + d / scale) for d in lines], p.angle))
+    return Staff(grid)
+
+
+def add_small_staves(multi_staffs, to_input, gray):
+    rows = sorted(multi_staffs, key=lambda r: r.staffs[0].min_y)
+    added = 0
+    for k, row in enumerate(rows):
+        for above in (True, False):
+            edge = row.staffs[0] if above else row.staffs[-1]
+            _, here = to_input((0.0, float(edge.min_y if above else edge.max_y)))
+            if above:
+                room = here - (to_input((0.0, float(rows[k - 1].staffs[-1].max_y)))[1] if k else 0)
+            else:
+                room = (to_input((0.0, float(rows[k + 1].staffs[0].min_y)))[1] if k + 1 < len(rows) else gray.shape[0]) - here
+            new = small_staff_beside(gray, to_input, edge, room, above)
+            # only a staff joined to this system by the printed line at the left belongs to it
+            if new is None or not joined_at_left(gray, *((new, edge) if above else (edge, new)), to_input):
+                continue
+            row.staffs.insert(0 if above else len(row.staffs), new)
+            added += 1
+    if added:
+        sys.stderr.write(f"small staves added: {added}\n")
+    # a solo line that was found, but as a system of its own: join it if all systems then look alike
+    joined = []
+    for row in rows:
+        if joined and joined_at_left(gray, joined[-1].staffs[-1], row.staffs[0], to_input):
+            joined[-1] = MultiStaff(joined[-1].staffs + row.staffs, joined[-1].connections + row.connections)
+        else:
+            joined.append(row)
+    if 1 < len(joined) < len(rows) and len({hsp._layout(r) for r in joined}) == 1:
+        sys.stderr.write(f"systems joined: {len(rows)} to {len(joined)}\n")
+        return joined
+    return rows
 
 
 def is_music(sym):
@@ -594,12 +764,111 @@ def fix_clefs(multi_staffs, voices, to_input, gray):
                     move_note(s, steps, fifths)
 
 
+# -- Changing time signatures ----------------------------------------------------------
+def bar_length(measure, divisions):
+    """(length of the bar in quarter notes, divisions from here on)"""
+    at = longest = 0.0
+    for e in measure:
+        if e.tag == "attributes" and e.findtext("divisions"):
+            divisions = int(e.findtext("divisions"))
+        elif e.tag == "note" and e.find("chord") is None and e.find("grace") is None:
+            at += int(e.findtext("duration") or 0) / divisions
+        elif e.tag == "backup":
+            at -= int(e.findtext("duration") or 0) / divisions
+        elif e.tag == "forward":
+            at += int(e.findtext("duration") or 0) / divisions
+        longest = max(longest, at)
+    return round(longest, 4), divisions
+
+
+def drop_empty_bars(root):
+    """The end of a first or second ending, or a clef after the last bar line, comes out as a bar
+    without a single note or rest. That is no bar: its signs belong to the bars next to it."""
+    parts = [p.findall("measure") for p in root.findall("part")]
+    if not parts or len({len(p) for p in parts}) != 1:
+        return
+    empty = [k for k in range(len(parts[0])) if all(p[k].find("note") is None for p in parts)]
+    if not empty or len(empty) == len(parts[0]):
+        return
+    for part, bars in zip(root.findall("part"), parts):
+        for k in empty:
+            before = next((bars[i] for i in range(k - 1, -1, -1) if i not in empty), None)
+            after = next((bars[i] for i in range(k + 1, len(bars)) if i not in empty), None)
+            for e in list(bars[k]):
+                if e.tag == "barline" and before is not None:
+                    before.append(e)
+                elif e.tag == "attributes" and after is not None:
+                    after.insert(0, e)
+            part.remove(bars[k])
+        for n, bar in enumerate(part.findall("measure"), 1):
+            bar.set("number", str(n))
+    sys.stderr.write(f"bars without notes removed: {[k + 1 for k in empty]}\n")
+
+
+def write_time_changes(root):
+    """Music that changes its beat (7/8 5/8 3/8 ...) often has signs homr skips, or two in one place,
+    and players then fill the short bars with silence. Where all parts agree on the length of the
+    bars, that length says the time signature. One misread part or bar changes nothing."""
+    parts = [p.findall("measure") for p in root.findall("part")]
+    if len(parts) < 2 or len({len(p) for p in parts}) != 1 or not parts[0]:
+        return
+    lengths = []
+    for p in parts:
+        div, row = 1, []
+        for m in p:
+            length, div = bar_length(m, div)
+            row.append(length)
+        lengths.append(row)
+    n = len(parts[0])
+    agreed = [r[0] if len(set(r)) == 1 and r[0] > 0 else None for r in zip(*lengths)]
+    seen = [a for a in agreed if a]
+    if n < 4 or len(seen) < 0.9 * n:
+        return
+    usual = max(set(seen), key=seen.count)
+    inner = agreed[1:-1]   # the first and the last bar may be short on purpose (upbeat)
+    if sum(1 for a in inner if a and a != usual) < 3:
+        return
+    first = parts[0][0].find("attributes/time/beat-type")
+    printed = int(first.text) if first is not None else 4
+    now = None
+    for k, length in enumerate(agreed):
+        if length is None or length == now:
+            continue
+        kind = next((d for d in (printed, 8, 16) if abs(length * d / 4 - round(length * d / 4)) < 1e-3), None)
+        if kind is None:
+            continue
+        now = length
+        for p in parts:
+            attrs = p[k].find("attributes")
+            if attrs is None:
+                attrs = ET.Element("attributes")
+                p[k].insert(0, attrs)
+            for block in p[k].findall("attributes"):
+                for old in block.findall("time"):
+                    block.remove(old)
+            time = ET.Element("time")
+            ET.SubElement(time, "beats").text = str(round(length * kind / 4))
+            ET.SubElement(time, "beat-type").text = str(kind)
+            # MusicXML wants: divisions, key, time, then the rest
+            at = sum(1 for e in attrs if e.tag in ("divisions", "key"))
+            attrs.insert(at, time)
+    sys.stderr.write(f"time changes written from the bar lengths: {[a for a in agreed]}\n")
+
+
 def recognize_page(png_path, gray):
     cfg = config()
+    gray, bad_light = even_light(gray)
+    if bad_light:
+        cv2.imwrite(png_path, gray)
     multi_staffs, image, debug, _title, _n, to_input = hm.detect_staffs_in_image(png_path, cfg)
     multi_staffs, joined = join_full_score(multi_staffs, to_input, gray)
     if not joined:
         multi_staffs = repair_systems(debug, multi_staffs)
+    elif len({hsp._layout(r) for r in multi_staffs}) > 1:   # e.g. the piano's two staves apart in one system
+        repaired = repair_systems(debug, multi_staffs)
+        if len({hsp._layout(r) for r in repaired}) == 1:
+            multi_staffs = repaired
+    multi_staffs = add_small_staves(multi_staffs, to_input, gray)
     extend_cut_staves(multi_staffs, to_input, gray)
     tcfg = Config()
     tcfg.use_gpu_inference = False
@@ -616,6 +885,8 @@ def recognize_page(png_path, gray):
     if missed:
         sys.stderr.write(f"full score: staves not read, left as rests: {missed}\n")
     root = generate_xml(XmlGeneratorArguments(), voices, "")
+    drop_empty_bars(root)
+    write_time_changes(root)
     xml = ET.tostring(root, encoding="unicode")
     # The boxes must match the bars in the MusicXML one to one (highlighting depends on it).
     part = root.find("part")

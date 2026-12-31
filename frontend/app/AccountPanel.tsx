@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { User } from '@supabase/supabase-js';
+import { accountLabel, publicName } from '../lib/account';
 import { supabase } from '../lib/supabase';
 import { deleteSession, type RecentSession } from '../lib/sessions';
 import { useT, type TFunc } from '../lib/i18n';
@@ -73,7 +74,7 @@ function ProfileTab({ user, onUserUpdated }: { user: User; onUserUpdated: (u: Us
 
   const initials = name.trim()
     ? name.trim().split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase()
-    : (user.email?.[0] ?? '?').toUpperCase();
+    : (publicName(user)[0] ?? '♪').toUpperCase();
 
   return (
     <div className="flex flex-col gap-6">
@@ -84,8 +85,8 @@ function ProfileTab({ user, onUserUpdated }: { user: User; onUserUpdated: (u: Us
           {initials}
         </div>
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-white truncate">{name || user.email}</p>
-          <p className="text-xs text-gray-500 truncate">{user.email}</p>
+          <p className="text-sm font-semibold text-white truncate">{name || accountLabel(user)}</p>
+          <p className="text-xs text-gray-500 truncate">{accountLabel(user)}</p>
         </div>
       </div>
 
@@ -106,7 +107,7 @@ function ProfileTab({ user, onUserUpdated }: { user: User; onUserUpdated: (u: Us
       <div className="flex flex-col gap-2">
         <label className="text-xs font-medium text-gray-400">{t('Email address')}</label>
         <div className="px-3.5 py-2.5 rounded-xl bg-white/[0.03] border border-white/[0.06] text-sm text-gray-500 select-all">
-          {user.email}
+          {accountLabel(user)}
         </div>
         <p className="text-[11px] text-gray-700">{t('To change your email, contact support.')}</p>
       </div>

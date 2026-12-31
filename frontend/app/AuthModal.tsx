@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Glyph from './Glyph';
 import { supabase } from '../lib/supabase';
+import { loginEmail, phoneSignupOpen } from '../lib/account';
 import { useT } from '../lib/i18n';
 
 type Tab = 'login' | 'signup';
@@ -10,11 +11,11 @@ type Tab = 'login' | 'signup';
 function friendlyError(raw: string): string {
   const msg = raw.toLowerCase();
   if (msg.includes('invalid login credentials') || msg.includes('invalid credentials'))
-    return 'Incorrect email or password.';
+    return 'Wrong account or password.';
   if (msg.includes('email not confirmed'))
     return 'Please confirm your email address before signing in.';
   if (msg.includes('user already registered') || msg.includes('already exists') || msg.includes('already been registered'))
-    return 'An account with this email already exists. Try logging in instead.';
+    return 'This account already exists. Log in instead.';
   if (msg.includes('password should be at least') || msg.includes('password must be'))
     return 'Password must be at least 6 characters.';
   if (msg.includes('unable to validate email') || msg.includes('invalid email'))
@@ -28,7 +29,10 @@ function friendlyError(raw: string): string {
 
 export default function AuthModal({ onClose }: { onClose: () => void }) {
   const [tab, setTab] = useState<Tab>('login');
-  const [email, setEmail] = useState('');
+  const [account, setAccount] = useState(''); // phone number or email
+  const [phoneOk, setPhoneOk] = useState(false);
+  const [showPw, setShowPw] = useState(false);
+  useEffect(() => { phoneSignupOpen().then(setPhoneOk); }, []);
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [error, setError] = useState('');
@@ -38,9 +42,17 @@ export default function AuthModal({ onClose }: { onClose: () => void }) {
   const t = useT();
   function switchTab(k: Tab) { setTab(k); setError(''); setSuccess(''); }
 
+  function emailTyped(): string | null {
+    const email = phoneOk || account.includes('@') ? loginEmail(account) : null;
+    if (!email) setError(phoneOk ? 'Enter a phone number or an email. Outside China, start the number with + and the country code.' : 'Please enter a valid email address.');
+    return email;
+  }
+
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     setError('');
+    const email = emailTyped();
+    if (!email) return;
     setLoading(true);
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     setLoading(false);
@@ -54,6 +66,8 @@ export default function AuthModal({ onClose }: { onClose: () => void }) {
   async function handleSignup(e: React.FormEvent) {
     e.preventDefault();
     setError('');
+    const email = emailTyped();
+    if (!email) return;
     setLoading(true);
     const { data, error } = await supabase.auth.signUp({
       email,
@@ -120,10 +134,22 @@ export default function AuthModal({ onClose }: { onClose: () => void }) {
               <input type="text" placeholder={t('Your name')} value={name}
                 onChange={e => setName(e.target.value)} required autoFocus className={inputCls} />
             )}
-            <input type="email" placeholder={t('Email')} value={email}
-              onChange={e => setEmail(e.target.value)} required autoFocus={tab === 'login'} className={inputCls} />
-            <input type="password" placeholder={t('Password')} value={password}
-              onChange={e => setPassword(e.target.value)} required minLength={6} className={inputCls} />
+            <input type="text" inputMode={phoneOk ? 'text' : 'email'} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="username"
+              placeholder={phoneOk ? t('Phone number or email') : t('Email')} aria-label={phoneOk ? t('Phone number or email') : t('Email')} value={account}
+              onChange={e => setAccount(e.target.value)} required autoFocus={tab === 'login'} className={inputCls} />
+            <div className="relative">
+              <input type={showPw ? 'text' : 'password'} placeholder={t('Password')} aria-label={t('Password')} value={password}
+                autoComplete={tab === 'login' ? 'current-password' : 'new-password'}
+                onChange={e => setPassword(e.target.value)} required minLength={6} className={inputCls} style={{ paddingRight: 64 }} />
+              <button type="button" onClick={() => setShowPw(v => !v)} className="absolute right-1 inset-y-0 px-3 text-xs" style={{ color: 'var(--t2)' }}>
+                {showPw ? t('Hide') : t('Show')}
+              </button>
+            </div>
+            {tab === 'signup' && phoneOk && (
+              <p className="text-xs leading-relaxed" style={{ color: 'var(--t3)' }}>
+                {t('No code is sent, so keep your password somewhere safe.')}
+              </p>
+            )}
 
             {error && (
               <div className="flex items-start gap-2 bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2.5">

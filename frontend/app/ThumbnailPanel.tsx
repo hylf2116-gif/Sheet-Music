@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
+import { cleanScan, cleanScoreOn, isPhotoPage } from '../lib/cleanScan';
 import { useT } from '../lib/i18n';
 
 interface Props {
@@ -17,6 +18,7 @@ const PANEL_WIDTH = 184;
 /** One page picture, drawn at the screen's real pixels, and only when it comes near the visible part of the list. */
 function PageThumb({ doc, page, ratio }: { doc: PDFDocumentProxy; page: number; ratio: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const [photo, setPhoto] = useState(false);
   const [size, setSize] = useState<number | null>(null); // height / width once drawn
 
   useEffect(() => {
@@ -32,11 +34,18 @@ function PageThumb({ doc, page, ratio }: { doc: PDFDocumentProxy; page: number; 
         // At least 2x, so thin staff lines stay clear on ordinary screens too
         const px = el.clientWidth * Math.min(3, Math.max(2, window.devicePixelRatio || 1));
         const viewport = pg.getViewport({ scale: px / base.width });
-        el.width = Math.round(viewport.width);
-        el.height = Math.round(viewport.height);
-        task = pg.render({ canvas: el, viewport });
+        const off = document.createElement('canvas'); // cleaned out of sight, then shown in one go
+        off.width = Math.round(viewport.width);
+        off.height = Math.round(viewport.height);
+        task = pg.render({ canvas: off, viewport });
         await task.promise;
-        if (!cancelled) setSize(base.height / base.width);
+        if (cancelled) return;
+        if (cleanScoreOn()) cleanScan(off);
+        el.width = off.width;
+        el.height = off.height;
+        el.getContext('2d')!.drawImage(off, 0, 0);
+        setPhoto(isPhotoPage(off));
+        setSize(base.height / base.width);
       } catch { /* cancelled, or a page that cannot be drawn: it stays blank */ }
     }
     const io = new IntersectionObserver(entries => {
@@ -47,7 +56,7 @@ function PageThumb({ doc, page, ratio }: { doc: PDFDocumentProxy; page: number; 
   }, [doc, page]);
 
   return (
-    <canvas ref={ref} aria-hidden="true" className="score-ink block w-full transition-opacity duration-300"
+    <canvas ref={ref} aria-hidden="true" className={`${photo ? 'score-photo' : 'score-ink'} block w-full transition-opacity duration-300`}
       style={{ aspectRatio: `1 / ${size ?? ratio}`, opacity: size ? 1 : 0 }} />
   );
 }
@@ -68,7 +77,7 @@ export default function ThumbnailPanel({
       const pdfjsLib = await import('pdfjs-dist');
       if (cancelled) return;
       pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
-      loading = pdfjsLib.getDocument({ url: pdfUrl });
+      loading = pdfjsLib.getDocument({ url: pdfUrl, wasmUrl: '/' });
       const doc = await loading.promise;
       const vp = (await doc.getPage(1)).getViewport({ scale: 1 });
       if (!cancelled) setPdf({ doc, ratio: vp.height / vp.width });

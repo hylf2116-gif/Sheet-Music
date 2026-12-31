@@ -12,6 +12,41 @@ export function setCleanScore(on: boolean) {
   window.dispatchEvent(new Event('unino-clean-score'));
 }
 
+/** Pages where the light falls unevenly, as in a phone photo of a book. They keep a light paper in
+ *  dark mode too: a photo turned to white on black looks bad. */
+export const isPhotoPage = (canvas?: HTMLCanvasElement | null) => canvas?.dataset.photo === '1';
+
+// How bright the paper is around each spot: the brightest value per small square (bigger than any
+// note head), smoothed. Returns null when the light is even (a scan or a digital score).
+function paperMap(lum: Uint8Array, w: number, h: number) {
+  const size = Math.max(4, Math.round(w / 90));
+  const cols = Math.ceil(w / size), rows = Math.ceil(h / size);
+  let map = new Float32Array(cols * rows);
+  for (let y = 0; y < h; y++) {
+    const r = Math.floor(y / size) * cols;
+    for (let x = 0; x < w; x++) {
+      const k = r + Math.floor(x / size), v = lum[y * w + x];
+      if (v > map[k]) map[k] = v;
+    }
+  }
+  const around = (from: Float32Array, pick: (vals: number[]) => number) => {
+    const to = new Float32Array(from.length), vals: number[] = [];
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      vals.length = 0;
+      for (let y = Math.max(0, r - 1); y <= Math.min(rows - 1, r + 1); y++)
+        for (let x = Math.max(0, c - 1); x <= Math.min(cols - 1, c + 1); x++) vals.push(from[y * cols + x]);
+      to[r * cols + c] = pick(vals);
+    }
+    return to;
+  };
+  const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+  map = around(around(around(map, v => v.sort((a, b) => a - b)[v.length >> 1]), mean), mean);
+  const sorted = Array.from(map).sort((a, b) => a - b);
+  const low = sorted[Math.floor(sorted.length * 0.08)], high = sorted[Math.floor(sorted.length * 0.9)];
+  if (low > high * 0.88) return null;
+  return { map, size, cols, rows };
+}
+
 // In place: every pixel becomes black ink whose opacity is its darkness after levels.
 // Paper level = bright end of the page's histogram (the scan's paper tone, not pure white);
 // ink level = dark end. Anything close to paper turns fully transparent (removes yellowing,
@@ -26,8 +61,22 @@ export function cleanScan(canvas: HTMLCanvasElement) {
   const hist = new Uint32Array(256);
   for (let i = 0, j = 0; j < n; i += 4, j++) {
     const l = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8; // perceived brightness 0–255
-    lum[j] = l; hist[l]++;
+    lum[j] = l;
   }
+  const light = paperMap(lum, canvas.width, canvas.height);
+  if (light) {
+    canvas.dataset.photo = '1';
+    const { map, size, cols, rows } = light, w = canvas.width;
+    for (let j = 0, y = 0; y < canvas.height; y++) {
+      const fy = Math.max(0, Math.min(rows - 1, (y + 0.5) / size - 0.5)), r0 = Math.floor(fy), r1 = Math.min(rows - 1, r0 + 1), ty = fy - r0;
+      for (let x = 0; x < w; x++, j++) {
+        const fx = Math.max(0, Math.min(cols - 1, (x + 0.5) / size - 0.5)), c0 = Math.floor(fx), c1 = Math.min(cols - 1, c0 + 1), tx = fx - c0;
+        const paper = (map[r0 * cols + c0] * (1 - tx) + map[r0 * cols + c1] * tx) * (1 - ty) + (map[r1 * cols + c0] * (1 - tx) + map[r1 * cols + c1] * tx) * ty;
+        lum[j] = Math.min(255, (lum[j] / Math.max(paper, 40)) * 240);
+      }
+    }
+  }
+  for (let j = 0; j < n; j++) hist[lum[j]]++;
   // Paper: brightness most of the page is at least as dark as (the page is mostly paper).
   const pick = (frac: number) => {
     let acc = 0; const target = n * frac;

@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { cleanScan, cleanScoreOn } from '../lib/cleanScan';
+import { cleanScan, cleanScoreOn, isPhotoPage } from '../lib/cleanScan';
 import type { SymbolId } from './symbols';
 import { SymbolShape, makeSymbolAnnotation, isSymbolId } from './SymbolPalette';
 import { useT } from '../lib/i18n';
@@ -1536,7 +1536,7 @@ export default function PDFViewer({
             style={{ width: `calc(min(${meta.width}px, var(--avail, 100%)) * var(--z, 1))` }}
           >
             <div className="text-[10px] font-medium tracking-[0.14em] uppercase tabular-nums" style={{ color: 'var(--t4)' }}>{pageIndex + 1}</div>
-            <div className={`score-paper relative overflow-hidden w-full ${clean ? 'is-clean' : 'bg-white'}`}>
+            <div className={`score-paper relative overflow-hidden w-full ${clean ? 'is-clean' : 'bg-white'} ${isPhotoPage(pageCanvases[pageIndex]) ? 'is-photo' : ''}`}>
               <div style={{ paddingBottom: `${(meta.height / meta.width) * 100}%` }} />
 
               {!pageCanvases[pageIndex] && (

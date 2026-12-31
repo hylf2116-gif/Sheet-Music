@@ -19,7 +19,7 @@ export default function Privacy() {
           the student name the teacher gives it.</li>
         <li><b>Names you type</b> when you join a room. You do not need to give your real name.</li>
         <li><b>Demo clips</b> a teacher records (video or audio) and attaches to a mark.</li>
-        <li><b>Accounts</b> (optional): if you sign in, your email address and a list of your recent rooms, kept by our
+        <li><b>Accounts</b> (optional): if you sign in, your email address or phone number (used only to log in; we send no text messages) and a list of your recent rooms, kept by our
           sign-in provider Supabase.</li>
         <li><b>On your device only</b>: the last few lessons you opened without signing in, settings such as theme, language, colour, zoom and the instrument you
           play, and a random ID that keeps your
