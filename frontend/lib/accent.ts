@@ -38,8 +38,6 @@ const luminance = (hex: string) => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
 const W = '#ffffff', B = '#000000';
-// Easy on the eyes: pages are never pure white or pure black, but soft paper and warm charcoal
-const PAPER = '#f6f2e8', COAL = '#24221f';
 
 /** All CSS variables of a theme. */
 export function themeVars(a: Accent, dark: boolean): Record<string, string> {
@@ -48,7 +46,7 @@ export function themeVars(a: Accent, dark: boolean): Record<string, string> {
   while (1.05 / (luminance(popText) + 0.05) < 5.5) popText = mix(popText, B, 0.94);
   // The same for a big headline, which may stay closer to the real colour
   let popHead = a.pop;
-  while (!dark && 1.05 / (luminance(popHead) + 0.05) < 3.8) popHead = mix(popHead, B, 0.96);
+  while (!dark && 1.05 / (luminance(popHead) + 0.05) < 3.3) popHead = mix(popHead, B, 0.96);
   const solid = dark ? a.bright : a.main;
   const soft = mix(a.bright, W, 0.42);
   const v: Record<string, string> = {
@@ -68,11 +66,11 @@ export function themeVars(a: Accent, dark: boolean): Record<string, string> {
     '--cp-live': dark ? a.pop : popText,
     '--cp-ink': dark ? '#f3eee6' : mix(a.main, B, 0.76),
     '--logo-1': a.main, '--logo-2': mix(a.main, B, 0.5), '--logo-3': a.bright,
-    // The home page: soft paper with a breath of the theme, or warm charcoal in dark mode
-    '--page-1': dark ? mix(a.main, COAL, 0.22) : mix(a.bright, PAPER, 0.025),
-    '--page-2': dark ? mix(a.main, COAL, 0.42) : mix(a.bright, PAPER, 0.06),
-    '--page-3': dark ? mix(a.bright, COAL, 0.34) : mix(a.bright, PAPER, 0.13),
-    '--page-4': dark ? mix(a.pop, COAL, 0.1) : mix(a.pop, PAPER, 0.18),
+    // The home page: almost white with a breath of the theme, or almost black in dark mode
+    '--page-1': dark ? mix(a.main, '#0e0e10', 0.22) : mix(a.bright, W, 0.025),
+    '--page-2': dark ? mix(a.main, '#0e0e10', 0.42) : mix(a.bright, W, 0.06),
+    '--page-3': dark ? mix(a.bright, '#0e0e10', 0.34) : mix(a.bright, W, 0.13),
+    '--page-4': dark ? mix(a.pop, '#0e0e10', 0.1) : mix(a.pop, W, 0.18),
     '--pop-head': popHead,
     '--page-ink': dark ? '#f6f4ef' : a.main,
   };

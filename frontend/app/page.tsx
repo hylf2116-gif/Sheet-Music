@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useLayoutEffect, useState, useEffect, useRef, useMemo } from 'react';
 import Glyph from './Glyph';
 import { unlockAudio } from '../lib/scorePlayer';
 import { SYMBOL_DEFS } from './symbols';
@@ -256,6 +256,11 @@ export default function Home() {
   useEffect(() => { tRef.current = t; }, [t]);
   const [stage, setStage] = useState<'home' | 'room'>('home');
   const [roomId, setRoomId] = useState<string | null>(null);
+  // The room has softer, easy-on-the-eyes colours (globals.css)
+  useLayoutEffect(() => {
+    document.documentElement.dataset.stage = stage;
+    return () => { delete document.documentElement.dataset.stage; };
+  }, [stage]);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [annotations, setAnnotations] = useState<any[]>([]);
   const [activeTool, setActiveTool] = useState('pen');
