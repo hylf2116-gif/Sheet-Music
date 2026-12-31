@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import LegalPage from '../LegalPage';
 
-export const metadata: Metadata = { title: 'Privacy · Unino' };
+export const metadata: Metadata = { title: 'Privacy · UNINO' };
 
 // DRAFT — written from what the app actually stores today. Have it checked before launch,
 // and fill in the operator name and contact address.

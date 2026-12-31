@@ -36,7 +36,7 @@ const INVITE_SCRIPT = "if(/[?&]room=/.test(location.search))document.documentEle
 export const metadata: Metadata = {
   // The link preview (chat apps, social sites) needs full addresses
   metadataBase: new URL("https://uninomusic.com"),
-  title: "Unino · 一起看谱上课",
+  title: "UNINO",
   description: DESCRIPTION,
   openGraph: { type: "website", siteName: "Unino", title: "Unino · 一起看谱上课", description: DESCRIPTION },
   twitter: { card: "summary_large_image" },

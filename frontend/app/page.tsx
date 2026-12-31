@@ -1543,7 +1543,7 @@ export default function Home() {
   // The browser tab, and the card when a room is forwarded inside WeChat, show the score's name.
   useEffect(() => {
     if (stage !== 'room' || scoreName === 'Untitled Score') return;
-    const before = document.title, want = `${scoreName} · Unino`;
+    const before = document.title, want = `${scoreName} · UNINO`;
     const apply = () => { if (document.title !== want) document.title = want; };
     apply();
     const watch = new MutationObserver(apply); // Next.js puts its own title back after an address change

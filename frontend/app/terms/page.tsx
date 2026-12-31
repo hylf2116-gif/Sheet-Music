@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import LegalPage from '../LegalPage';
 
-export const metadata: Metadata = { title: 'Terms · Unino' };
+export const metadata: Metadata = { title: 'Terms · UNINO' };
 
 // DRAFT — have it checked before launch, and fill in the operator name, place and contact address.
 export default function Terms() {
