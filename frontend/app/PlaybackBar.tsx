@@ -14,7 +14,9 @@ import { usePitch } from '../hooks/usePitch';
 // being played and keeps it on screen (turning pages). Each person plays on their own device.
 export interface AiMark { bar: number; kind: string; text: string }
 
-export default function PlaybackBar({ roomId, ready, version, partial, imported, barBoxCount, startBar, onBar, keepInView, onScore, onMarkOffNotes, isHost, onAiMarks, canPick, pickMode, onPickMode, pickedBar, onLoopBars, readingScore, syncIn, follow, onSyncOut, showBarNumbers, onToggleBarNumbers, onOpenBars }: {
+export default function PlaybackBar({ roomId, ready, version, partial, imported, barBoxCount, startBar, onBar, keepInView, onScore, onMarkOffNotes, isHost, onAiMarks, canPick, pickMode, onPickMode, pickedBar, onLoopBars, readingScore, syncIn, follow, onSyncOut, showBarNumbers, onToggleBarNumbers, onOpenBars, onFollowPlay, startNear }: {
+  onFollowPlay?: () => void;            // Play was pressed or a bar chosen: the page goes along again
+  startNear?: (bar: number) => number;  // the person looked elsewhere: start on the page they are looking at
   syncIn?: { playing: boolean; t: number; tempo: number; on: boolean; received: number } | null; // teacher's player (students)
   follow?: boolean; // student follows the teacher (their choice, or the teacher is leading)
   onSyncOut?: (msg: { playing: boolean; t: number; tempo: number; on: boolean }) => void;            // send mine (teacher)
@@ -132,7 +134,7 @@ export default function PlaybackBar({ roomId, ready, version, partial, imported,
     }
     const p = new ScorePlayer(score);
     p.onBar = bar => { setAtBar(bar); onBarRef.current(bar); keepRef.current(bar); };
-    p.onEnd = () => { setPlaying(false); setResumeAt(null); setAtBar(null); onBarRef.current(null); };
+    p.onEnd = () => { setPlaying(false); setResumeAt(null); setAtBar(null); setFromBar(1); onBarRef.current(null); };
     p.onLoading = setLoadingSounds;
     playerRef.current = p;
   }, [score]);
@@ -174,7 +176,7 @@ export default function PlaybackBar({ roomId, ready, version, partial, imported,
   // Choosing a loop by tapping two bars on the score (works on touch screens, no Shift key needed)
   const [loopPick, setLoopPick] = useState<null | 'first' | { from: number }>(null);
   function toggleLoop() {
-    if (loopPick) { setLoopPick(null); onLoopBars?.(null); return; }        // cancel choosing
+    if (loopPick) { setLoopPick(null); onLoopBars?.(null); onPickMode?.(false); return; }        // cancel choosing
     if (!looping && canPick && onPickMode) { setLoopPick('first'); onPickMode(true); return; }
     if (!looping) {
       const a = startBar ?? 1;
@@ -264,7 +266,12 @@ export default function PlaybackBar({ roomId, ready, version, partial, imported,
     if (playing) { p.stop(); setPlaying(false); setResumeAt(p.currentTime()); return; } // pause: keep the place
     if (following) setFollowing(false);
     p.tempo = tempo; p.instrument = instrument;
+    // Looked at another page since: play what is on the screen, instead of pulling the page back
+    const here = resumeAt != null ? atBar ?? fromBar : fromBar;
+    const near = looping ? here : startNear?.(here) ?? here;
+    onFollowPlay?.();
     if (looping) p.playFromBar(Math.min(loopFrom, loopTo));
+    else if (near !== here) { setFromBar(near); setResumeAt(null); p.playFromBar(near); }
     else if (resumeAt != null) void p.play(resumeAt);
     else p.playFromBar(fromBar);
     setPlaying(true);
@@ -273,7 +280,7 @@ export default function PlaybackBar({ roomId, ready, version, partial, imported,
   function goToBar(n: number) {
     const max = score?.bars.length ?? n;
     const bar = Math.max(1, Math.min(max, Math.round(n) || 1));
-    setFromBar(bar); setResumeAt(null);
+    setFromBar(bar); setResumeAt(null); onFollowPlay?.();
     const p = playerRef.current;
     if (p && playing) { p.instrument = instrument; p.playFromBar(bar); setTimeout(() => sendSyncRef.current(), 60); }
     else if (atBar != null) { setAtBar(null); onBar(null); }
@@ -283,6 +290,7 @@ export default function PlaybackBar({ roomId, ready, version, partial, imported,
     const p = playerRef.current;
     if (!p || !score) return;
     const bar = Math.max(1, Math.min(score.bars.length, n));
+    onFollowPlay?.();
     if (loopPick === 'first') { setLoopPick({ from: bar }); onLoopBars?.({ from: bar, to: bar }); return; }
     if (loopPick) {
       const a = Math.min(loopPick.from, bar), z = Math.max(loopPick.from, bar);
@@ -291,6 +299,7 @@ export default function PlaybackBar({ roomId, ready, version, partial, imported,
       p.setLoopBars({ from: a, to: z });
       p.tempo = tempo; p.instrument = instrument;
       p.playFromBar(a); setPlaying(true);
+      onPickMode?.(false); // both ends chosen: the score is for writing again
       return;
     }
     if (shift) {
@@ -306,6 +315,7 @@ export default function PlaybackBar({ roomId, ready, version, partial, imported,
     p.tempo = tempo; p.instrument = instrument;
     p.playFromBar(bar);
     setPlaying(true);
+    onPickMode?.(false); // one tap is enough: the button switches itself off
     setTimeout(() => sendSyncRef.current(), 60);
   }
   const pickRef = useRef(pickBar);
@@ -318,13 +328,13 @@ export default function PlaybackBar({ roomId, ready, version, partial, imported,
   const [showMore, setShowMore] = useState(false);
   const [showMix, setShowMix] = useState(false);   // the parts mixer drawer on the bar
   const [partFilter, setPartFilter] = useState('');   // find a part by name in a big score
-  const [showBars, setShowBars] = useState(false); // the Bars menu (numbers, check / fix)
   /** Click on the progress line: jump there (keeps playing if it was). */
   function seek(frac: number) {
     const p = playerRef.current;
     if (!p) return;
     const at = p.timeAt(frac);
     if (progRef.current) progRef.current.style.width = `${(100 * frac).toFixed(2)}%`;
+    onFollowPlay?.();
     if (playing) { p.instrument = instrument; void p.play(at); setTimeout(() => sendSyncRef.current(), 60); } else setResumeAt(at);
   }
 
@@ -416,7 +426,12 @@ export default function PlaybackBar({ roomId, ready, version, partial, imported,
   // eslint-disable-next-line react-hooks/refs -- the bar-click effect always calls the latest version
   goToBarRef.current = goToBar;
   // Clicking / highlighting a bar on the score: play from there (jumps there while playing).
-  useEffect(() => { if (startBar != null) goToBarRef.current(startBar); }, [startBar]);
+  const hadStartRef = useRef(false);
+  useEffect(() => {
+    if (startBar != null) { hadStartRef.current = true; goToBarRef.current(startBar); }
+    // the highlight was taken away: forget that bar too, so Play does not jump back to it
+    else if (hadStartRef.current) { hadStartRef.current = false; setFromBar(1); }
+  }, [startBar]);
 
   // eslint-disable-next-line react-hooks/refs -- the Space shortcut always calls the latest toggle
   toggleRef.current = toggle;
@@ -499,16 +514,24 @@ export default function PlaybackBar({ roomId, ready, version, partial, imported,
                 </div>
               </Field>
             </div>
-            {/* On phones the bar only fits the essentials: Follow me and AI live here */}
-            <div className="sm:hidden flex gap-2">
-              <button onClick={() => { toggleFollow(); setShowMore(false); }} aria-pressed={following} disabled={!score} className="cp-chip cp-rose flex-1 justify-center">
-                <Glyph name="mic" size={14} /> {following ? t('Listening') : t('Follow me')}
-              </button>
+            {/* The bar only holds what is used all the time; everything else lives here */}
+            <div className="flex flex-col gap-1.5">
               {isHost && onAiMarks && (
-                <button onClick={() => { askAi(); setShowMore(false); }} disabled={!score || aiBusy} className="cp-chip flex-1 justify-center" style={{ boxShadow: 'inset 0 0 0 1px var(--cp-ink)' }}>
+                <button onClick={() => { askAi(); setShowMore(false); }} disabled={!score || aiBusy} className="cp-chip sm:hidden w-full justify-center" style={{ boxShadow: 'inset 0 0 0 1px var(--cp-ink)' }}>
                   <Glyph name="spark" size={14} /> {aiBusy ? t('Thinking…') : t('AI marks')}
                 </button>
               )}
+              <button onClick={() => { toggleFollow(); setShowMore(false); }} aria-pressed={following} disabled={!score} className="cp-chip cp-rose w-full"
+                title={t('Follow me: the score moves as you play')}>
+                <Glyph name="mic" size={14} /> {following ? t('Stop listening') : t('Follow me')}
+              </button>
+              <MoreSwitch label={t('Count-in')} hint={t('One bar of clicks before playing')} on={countIn} onToggle={() => setCountIn(c => !c)} />
+              {isHost && onSyncOut && (
+                <MoreSwitch label={t('Students hear it')} hint={t('Students hear the same playback, in step with you')} on={shareSync}
+                  onToggle={() => { const on = !shareSync; setShareSync(on); if (!on) sendSyncRef.current(false); }} />
+              )}
+              {onToggleBarNumbers && <MoreSwitch label={t('Bar numbers')} on={!!showBarNumbers} onToggle={onToggleBarNumbers} />}
+              {onOpenBars && <button onClick={() => { onOpenBars(); setShowMore(false); }} className="cp-chip justify-between w-full">{t('Check / fix bars')} <span>→</span></button>}
             </div>
             <div className="sm:hidden">
               <Field label={t('Speed (quarter notes per minute)')}>
@@ -533,21 +556,6 @@ export default function PlaybackBar({ roomId, ready, version, partial, imported,
         </>
       )}
 
-      {showBars && (
-        <>
-          <div className="fixed inset-0 z-[1]" onClick={() => setShowBars(false)} />
-          <div className="cp-glass cp-solid cp-pop absolute bottom-full mb-2 right-24 z-[2] w-[240px] p-2 rounded-[18px] flex flex-col gap-1" style={{ transformOrigin: 'bottom center' }}>
-            {onToggleBarNumbers && (
-              <button onClick={onToggleBarNumbers} className="cp-chip justify-between w-full">
-                {t('Bar numbers')}<span style={{ color: showBarNumbers ? 'var(--cp-live)' : 'var(--cp-ink-3)' }}>{showBarNumbers ? t('On') : t('Off')}</span>
-              </button>
-            )}
-            {onOpenBars && (
-              <button onClick={() => { onOpenBars(); setShowBars(false); }} className="cp-chip w-full">{t('Check / fix bars')} →</button>
-            )}
-          </div>
-        </>
-      )}
       <div className="cp-glass rounded-[28px] p-1.5">
         <div className="flex items-center justify-between gap-1.5 sm:gap-2 overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
           <button onClick={() => goToBar(fromBar)} disabled={!score} title={t('Back to bar {n}', { n: fromBar })} aria-label={t('Back to bar {n}', { n: fromBar })}
@@ -607,26 +615,12 @@ export default function PlaybackBar({ roomId, ready, version, partial, imported,
               <ChipIcon><path d="M17 2l3 3-3 3M3 11V9a4 4 0 0 1 4-4h13M7 22l-3-3 3-3M21 13v2a4 4 0 0 1-4 4H4" /></ChipIcon>
               <span className="hidden xl:inline">{loopPick ? t('Cancel') : t('Loop')}</span>
             </button>
-            <button onClick={() => setCountIn(c => !c)} aria-pressed={countIn} disabled={!score} className="cp-chip hidden sm:flex" title={t('One bar of clicks before playing')}>
-              <ChipIcon><path d="M12 22V8M5 22h14M9 8h6M12 4v4M8.5 15.5 12 8l3.5 7.5" /></ChipIcon>
-              <span className="hidden xl:inline">{t('Count-in')}</span>
-            </button>
-            <button onClick={toggleFollow} aria-pressed={following} disabled={!score} className="cp-chip cp-rose hidden sm:flex"
-              title={following ? t('Stop listening') : t('Follow me: the score moves as you play')}>
+            {following && <button onClick={toggleFollow} aria-pressed className="cp-chip cp-rose"
+              title={t('Stop listening')}>
               <ChipIcon><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></ChipIcon>
-              <span className="hidden xl:inline">{following ? t('Listening') : t('Follow me')}</span>
-            </button>
+              <span className="hidden xl:inline">{t('Listening')}</span>
+            </button>}
           </div>
-
-          {/* Synced playback: the teacher shares it, students choose to follow */}
-          {isHost && onSyncOut && (
-            <button onClick={() => { const on = !shareSync; setShareSync(on); if (!on) sendSyncRef.current(false); }} aria-pressed={shareSync}
-              className="cp-chip q-bottom-extra" title={t('Students hear the same playback, in step with you')}>
-              <ChipIcon><path d="M3 12a4 4 0 0 1 4-4h2M21 12a4 4 0 0 1-4 4h-2M8 12h8" /><path d="M9 8a4 4 0 0 1 0 8M15 16a4 4 0 0 1 0-8" opacity=".0" /></ChipIcon>
-              <span className="hidden lg:inline">{shareSync ? t('Students hear it') : t('Only me')}</span>
-            </button>
-          )}
-
 
           {/* Parts, right on the bar: tap a part to mute it, S to hear only it; ▾ opens sound + volume */}
           <div className="flex items-center gap-1 shrink-0 q-bottom-extra rounded-full p-[3px]" style={{ background: 'var(--cp-wash)' }}>
@@ -670,15 +664,6 @@ export default function PlaybackBar({ roomId, ready, version, partial, imported,
               <ChipIcon><path d="M6 9l6 6 6-6" /></ChipIcon>
             </button>
           </div>
-
-          {/* Bars: show numbers, check / fix the bar boxes */}
-          {(onToggleBarNumbers || onOpenBars) && (
-            <div className="relative shrink-0 q-bottom-extra">
-              <button onClick={() => setShowBars(v => !v)} aria-expanded={showBars} className="cp-chip" title={t('Bars')}>
-                <span className="cp-serif text-[14px] leading-none">#</span><span className="hidden xl:inline">{t('Bars')}</span>
-              </button>
-            </div>
-          )}
 
           {offNotes.length > 0 && onMarkOffNotes && (
             <button onClick={() => { onMarkOffNotes(offNotes); setOffNotes([]); followerRef.current?.clearOff(); }} className="cp-chip" style={{ color: 'var(--cp-live)' }}>
@@ -766,5 +751,17 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
       <span className="cp-label">{label}</span>
       {children}
     </div>
+  );
+}
+
+/** A line in the More panel that is on or off. */
+function MoreSwitch({ label, hint, on, onToggle }: { label: string; hint?: string; on: boolean; onToggle: () => void }) {
+  return (
+    <button role="switch" aria-checked={on} onClick={onToggle} title={hint} className="cp-chip justify-between w-full">
+      {label}
+      <span className="relative w-8 h-[18px] rounded-full transition-colors" style={{ background: on ? 'var(--accent-solid)' : 'var(--cp-hair)' }}>
+        <span className="absolute top-[2px] left-[2px] w-[14px] h-[14px] rounded-full bg-white transition-transform" style={{ transform: on ? 'translateX(14px)' : 'none' }} />
+      </span>
+    </button>
   );
 }

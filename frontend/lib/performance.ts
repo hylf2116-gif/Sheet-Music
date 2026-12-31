@@ -14,6 +14,7 @@ export interface PerfNote {
   part: number;
   legato: boolean;  // connected to the previous note of the same part (for slides on bowed sounds)
   end: number;      // where the written note ends, seconds (before articulation shortening)
+  quick?: boolean;  // a note inside an ornament: starts at once and does not ring into the next
 }
 export interface PerfBar { n: number; t: number; dur: number }
 export interface Performance {
@@ -24,6 +25,9 @@ export interface Performance {
 }
 
 const DEFAULT_BPM = 80;
+// Ornaments are played by the fingers, not counted: the same real speed at any tempo (seconds a note)
+const TRILL_NOTE = 0.066;   // about 15 notes a second
+const FLICK_NOTE = 0.055;   // mordents, turns, crushed grace notes
 
 /** The order bars are played in: repeats, 1st/2nd endings, then D.C. / D.S. (back to the start
  *  or the segno), "To Coda" (jump to the coda) and Fine (stop). After a D.C./D.S. jump, repeats
@@ -68,7 +72,8 @@ export function playOrder(model: ScoreModel): number[] {
   return order;
 }
 
-export function buildPerformance(model: ScoreModel): Performance {
+/** speed: how fast it will be played (1 = the score's tempo), so ornaments keep their real speed. */
+export function buildPerformance(model: ScoreModel, speed = 1): Performance {
   const baseBpm = model.tempo ?? model.tempos?.[0]?.bpm ?? DEFAULT_BPM;
   const tempos = (model.tempos?.length ? model.tempos : [{ beat: 0, bpm: baseBpm }]).slice().sort((a, b) => a.beat - b.beat);
   // seconds between two written beats, following the tempo marks
@@ -127,12 +132,26 @@ export function buildPerformance(model: ScoreModel): Performance {
       const roll = rollAt.get(n.beat * 1000 + (n.part ?? 0));
       if (roll) start += [...roll].sort((a, b) => a - b).indexOf(n.midi) * 0.035;
       const base = { midi: n.midi, vel, bar: bar.n, part: n.part ?? 0, legato: false };
-      if (n.trill && len > 0.15) {
-        // trill: alternate with the upper note, about 12 notes a second
-        const each = Math.max(0.06, len / Math.max(2, Math.round(len / 0.085)));
-        for (let k = 0, tt = start; tt < start + len - 1e-6; k++, tt += each) {
-          out.push({ ...base, t: tt, dur: each, midi: n.midi + (k % 2 ? n.trill : 0), vel: vel * (k ? 0.9 : 1), legato: k > 0, end: tt + each });
+      const real = len / speed;   // how long the note lasts when it is played
+      if (n.trill && real > 0.13) {
+        // trill: alternate with the upper note and come to rest on the written one
+        let count = Math.max(3, Math.round(real / TRILL_NOTE));
+        if (count % 2 === 0) count--;
+        const each = Math.min(TRILL_NOTE * speed, len / count);
+        for (let k = 0; k < count; k++) {
+          const at = start + k * each, last = k === count - 1;
+          const d = last ? start + len - at : each;
+          out.push({ ...base, t: at, dur: last ? Math.max(0.04, d * f) : d, midi: n.midi + (k % 2 ? n.trill : 0), vel: vel * (k % 2 ? 0.92 : 1), legato: k > 0, end: at + d, quick: true });
         }
+        continue;
+      }
+      const flick = n.mordent != null ? [0, n.mordent] : n.turn ? [n.turn[0], 0, n.turn[1]] : null;
+      if (flick && real > 0.13) {
+        // mordent: note, neighbour, note. Turn: above, note, below, note. The last one is held.
+        const each = Math.min(FLICK_NOTE * speed, len / (flick.length + 1));
+        flick.forEach((iv, k) => out.push({ ...base, t: start + k * each, dur: each, midi: n.midi + iv, legato: k > 0, end: start + (k + 1) * each, quick: true }));
+        const at = start + flick.length * each, d = start + len - at;
+        out.push({ ...base, t: at, dur: Math.max(0.04, d * f), legato: true, end: start + len, quick: true });
         continue;
       }
       if (n.tremolo && len > 0.1) {
@@ -151,9 +170,9 @@ export function buildPerformance(model: ScoreModel): Performance {
     for (const [beat, gs] of graceGroups) {
       const main = tOf(beat);
       gs.forEach((g, k) => {
-        const each = g.grace === 'acciaccatura' ? 0.06 : 0.1;
+        const each = (g.grace === 'acciaccatura' || gs.length > 1 ? FLICK_NOTE : 0.085) * speed;
         const gt = Math.max(0, main - each * (gs.length - k));
-        out.push({ t: gt, dur: each, midi: g.midi, vel: (g.vel ?? 0.62) * 0.85, bar: bar.n, part: g.part ?? 0, legato: false, end: gt + each });
+        out.push({ t: gt, dur: each, midi: g.midi, vel: (g.vel ?? 0.62) * 0.85, bar: bar.n, part: g.part ?? 0, legato: false, end: gt + each, quick: true });
       });
     }
     const dur = secs(bar.beat, bar.beat + bar.beats) + holds.reduce((s, h) => s + h.extra, 0);

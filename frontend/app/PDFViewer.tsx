@@ -5,6 +5,7 @@ import { cleanScan, cleanScoreOn } from '../lib/cleanScan';
 import type { SymbolId } from './symbols';
 import { SymbolShape, makeSymbolAnnotation, isSymbolId } from './SymbolPalette';
 import { useT } from '../lib/i18n';
+import MarkBar from './MarkBar';
 import { fontCss, estimateEms, arrowHead, arrowHeadLength, DEFAULT_TEXT_STYLE, type TextStyle } from '../lib/annotationStyle';
 import { uid } from '../lib/uid';
 import { NotesLoader } from './Motion';
@@ -70,6 +71,7 @@ interface Props {
   templatePreview?: (x: number, y: number) => any[];
   // Tells the toolbar which mark is selected (so text style buttons can change it)
   onSelectionChange?: (ann: any | null) => void;
+  colorLocked?: boolean; // the host gives each person a color: marks keep it
   // Checking bars (teacher): editable bar boxes instead of drawing
   barEdit?: BarEditProps | null;
 }
@@ -277,7 +279,7 @@ export default function PDFViewer({
   measuresByPage, showMeasureNumbers, highlightedMeasure, measureClickMode, onMeasureClick, measureJump, loopBars, showPlayhead,
   activeSymbol, symbolEmForPage, onSymbolPlaced, onSymbolMenu, onExitSymbolTool,
   onEraseStart, onEraseEnd, onUserScroll, onStepPage, navLabel,
-  arrowStyle = 'end', textStyle = DEFAULT_TEXT_STYLE, onStampTemplate, templatePreview, onSelectionChange, barEdit,
+  arrowStyle = 'end', textStyle = DEFAULT_TEXT_STYLE, onStampTemplate, templatePreview, onSelectionChange, colorLocked, barEdit,
 }: Props) {
   const t = useT();
   // Use stable clientId for ownership checks; fall back to socketId for legacy callers.
@@ -1513,6 +1515,7 @@ export default function PDFViewer({
           && isGoodNum(bbox.x) && isGoodNum(bbox.y)
           && isGoodNum(bbox.w) && isGoodNum(bbox.h)
           && bbox.w > 0 && bbox.h > 0;
+        const small = validBbox && (selAnn?.type === 'text' || bbox!.h < HRY * 4);
 
         return (
           <div
@@ -1608,7 +1611,7 @@ export default function PDFViewer({
                       style={{ pointerEvents: 'fill', cursor: dragInfo?.handle === 'body' ? 'grabbing' : 'move' }}
                       onPointerDown={e => handleDragStart(e, 'body', selAnn, bbox, pageIndex)}
                     />
-                    {/* 8 resize handles */}
+                    {/* resize handles */}
                     {([
                       { key: 'tl' as DragHandle, hx: bbox.x,                hy: bbox.y },
                       { key: 't'  as DragHandle, hx: bbox.x + bbox.w / 2,   hy: bbox.y },
@@ -1618,9 +1621,12 @@ export default function PDFViewer({
                       { key: 'b'  as DragHandle, hx: bbox.x + bbox.w / 2,   hy: bbox.y + bbox.h },
                       { key: 'bl' as DragHandle, hx: bbox.x,                hy: bbox.y + bbox.h },
                       { key: 'l'  as DragHandle, hx: bbox.x,                hy: bbox.y + bbox.h / 2 },
-                    ] as { key: DragHandle; hx: number; hy: number }[]).map(({ key, hx, hy }) => (
+                    ] as { key: DragHandle; hx: number; hy: number }[])
+                      // a small mark (a line of text) would vanish under eight big dots: one corner is enough
+                      .filter(h => !small || h.key === 'br')
+                      .map(({ key, hx, hy }) => (
                       <ellipse
-                        key={key} cx={hx} cy={hy} rx={HR} ry={HRY}
+                        key={key} cx={hx} cy={hy} rx={small ? HR * 0.6 : HR} ry={small ? HRY * 0.6 : HRY}
                         fill="white" stroke="#3b82f6" strokeWidth={1.5}
                         vectorEffect="non-scaling-stroke"
                         style={{ pointerEvents: 'fill', cursor: handleCursor(key) }}
@@ -1819,23 +1825,19 @@ export default function PDFViewer({
                 />
               ); })()}
 
-              {/* Delete button */}
-              {(() => {
-                if (!selected) return null;
-                const ann = annotations.find(a => a.id === selected && a.page === pageIndex);
-                if (!ann || !canDelete(ann)) return null;
-                return (
-                  <button
-                    className="absolute top-2 right-2 z-20 flex items-center gap-1 bg-red-500 hover:bg-red-600 text-white text-xs font-medium px-2 py-1 rounded-lg shadow-lg transition-colors"
-                    onClick={e => { e.stopPropagation(); onAnnotationDelete(ann.id); setSelected(null); }}
-                  >
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="w-3 h-3">
-                      <path d="M3 6h18" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                    </svg>
-                    {t('Delete')}
-                  </button>
-                );
-              })()}
+              {/* The selected mark's own small bar: color, size, edit, copy, delete */}
+              {selAnn && validBbox && bbox && !dragInfo && !textEdit && canDelete(selAnn) && (
+                <MarkBar key={selAnn.id} ann={selAnn} box={bbox} colorLocked={colorLocked}
+                  onChange={changes => onAnnotationUpdate(selAnn.id, changes, true, selAnn)}
+                  onEdit={() => openTextEditor({ page: selAnn.page, x: selAnn.x, y: selAnn.y, value: selAnn.text || '', id: selAnn.id })}
+                  onCopy={() => {
+                    const id = uid();
+                    const { ownerId: _owner, ...rest } = selAnn;
+                    onAnnotationAdd({ ...rest, ...annApplyMove(selAnn, 0.02, 0.02), id });
+                    setSelected(id);
+                  }}
+                  onDelete={() => { onAnnotationDelete(selAnn.id); setSelected(null); }} />
+              )}
             </div>
           </div>
         );

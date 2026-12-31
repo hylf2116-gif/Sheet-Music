@@ -17,6 +17,8 @@ export interface ScoreNote {
   breath?: boolean;           // breath mark / lift after the note
   caesura?: boolean;          // a short silence after the note
   trill?: number;             // trill: semitones to the upper note
+  mordent?: number;           // one quick beat to a neighbour note and back: semitones (negative = lower)
+  turn?: [number, number];    // turn: semitones to the upper and the lower neighbour
   tremolo?: number;           // single-note tremolo strokes (1 = eighths, 2 = 16ths, 3 = 32nds)
   arpeggio?: boolean;         // chord rolled from the bottom
   grace?: 'acciaccatura' | 'appoggiatura'; // played just before the main note (dur = 0 in the score)
@@ -48,6 +50,12 @@ export interface ScoreModel {
 }
 
 const STEP: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+/** Sharp / flat of a note name in a key (fifths: 2 = D major, -3 = E flat major). */
+function keyAlter(letter: string, fifths: number): number {
+  const at = 'FCGDAEB'.indexOf(letter);
+  return fifths > at ? 1 : -fifths > 6 - at ? -1 : 0;
+}
 // Written note values in quarter notes.
 const TYPE_BEATS: Record<string, number> = {
   maxima: 32, long: 16, breve: 8, whole: 4, half: 2, quarter: 1, eighth: 0.5,
@@ -125,6 +133,7 @@ export function parseMusicXml(xml: string): ScoreModel {
       staves: num(part.querySelector('attributes staves')?.parentElement, 'staves', 1) || 1,
     });
     let divisions = 1;
+    let fifths = 0;       // key signature, for the notes ornaments use
     let beatsPerBar = 4;
     let barStart = 0;
     let vel = DYN.mf;                       // current loudness for this part
@@ -171,6 +180,7 @@ export function parseMusicXml(xml: string): ScoreModel {
         const here = barStart + pos / divisions;
         if (tag === 'attributes') {
           divisions = num(el, 'divisions', divisions) || divisions;
+          fifths = num(el, 'key > fifths', fifths);
           const b = num(el, 'time > beats', 0), bt = num(el, 'time > beat-type', 0);
           if (b && bt) beatsPerBar = b * 4 / bt;
         } else if (tag === 'direction' || tag === 'sound') {
@@ -277,13 +287,23 @@ export function parseMusicXml(xml: string): ScoreModel {
           else if (isChord) noteVel = notes[notes.length - 1]?.vel ?? vel;
           const accMark = orn?.querySelector('accidental-mark')?.textContent ?? '';
           const tremEl = orn?.querySelector('tremolo');
+          // the neighbour notes an ornament uses: the next step of the key, or the accidental written with it
+          const forced = /flat/.test(accMark) ? -1 : /sharp/.test(accMark) ? 1 : /natural/.test(accMark) ? 0 : null;
+          const near = (dir: 1 | -1) => {
+            const at = LETTERS.indexOf(step) + dir;
+            const letter = LETTERS[(at + 7) % 7];
+            const oct = num(p, 'octave', 4) + (at > 6 ? 1 : at < 0 ? -1 : 0);
+            return 12 * (oct + 1) + STEP[letter] + (forced ?? keyAlter(letter, fifths)) - midi;
+          };
           const note: ScoreNote = {
             beat, dur, midi, bar: i + 1, part: partIndex, vel: noteVel,
             ...(slur ? { slur } : {}),
             ...(art?.querySelector('strong-accent') ? { strongAccent: true } : {}),
             ...(art?.querySelector('breath-mark') ? { breath: true } : {}),
             ...(art?.querySelector('caesura') ? { caesura: true } : {}),
-            ...(orn?.querySelector('trill-mark') ? { trill: /flat/.test(accMark) ? 1 : 2 } : {}),
+            ...(orn?.querySelector('trill-mark') ? { trill: near(1) } : {}),
+            ...(orn?.querySelector('inverted-mordent') ? { mordent: near(1) } : orn?.querySelector('mordent') ? { mordent: near(-1) } : {}),
+            ...(orn?.querySelector('turn, delayed-turn') ? { turn: [near(1), near(-1)] as [number, number] } : {}),
             ...(tremEl && (tremEl.getAttribute('type') ?? 'single') === 'single' ? { tremolo: Number(tremEl.textContent) || 3 } : {}),
             ...(el.querySelector('notations > arpeggiate') ? { arpeggio: true } : {}),
             ...(art?.querySelector('staccato') ? { staccato: true } : {}),

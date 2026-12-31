@@ -521,7 +521,31 @@ export default function Home() {
   const [loopBars, setLoopBars] = useState<{ from: number; to: number } | null>(null);
   const lastPlayedLineRef = useRef<string>('');
   // Keep the played bar on screen: scroll when playback moves to a new line of music (or page).
+  // After scrolling or turning the page by hand the score stays where the person looks. The page goes
+  // along again when the music reaches the part on screen, or when they press Play or "Back to the music".
+  const lookedAwayRef = useRef(false);
+  const [lookedAway, setLookedAway] = useState(false);
+  function lookAway() { lookedAwayRef.current = true; if (!lookedAway) setLookedAway(true); }
+  function followPlay() { lookedAwayRef.current = false; setLookedAway(false); lastPlayedLineRef.current = ''; }
+  const omrPages = () => omrStateRef.current?.pages ?? [];
+  function barOnScreen(n: number): boolean {
+    const p = omrPages().find(pg => pg.measures.some(m => m.n === n));
+    const m = p?.measures.find(mm => mm.n === n);
+    const r = p && document.querySelector(`[data-page-index="${p.page}"] .score-paper`)?.getBoundingClientRect();
+    if (!m || !r) return false;
+    const mid = r.top + (m.y + m.h / 2) * r.height;
+    return mid > 60 && mid < window.innerHeight - 60;
+  }
+  // Where Play starts after looking elsewhere: the same bar if it is still in view, else the first
+  // bar on the page being looked at (or the next page with music, after a title page).
+  function startNear(bar: number): number {
+    if (!lookedAwayRef.current || barOnScreen(bar)) return bar;
+    const pg = omrPages().filter(p => p.page >= currentPage && p.measures.length).sort((a, b) => a.page - b.page)[0];
+    return pg ? Math.min(...pg.measures.map(m => m.n)) : bar;
+  }
+  function backToMusic() { const n = playingBar; followPlay(); if (n != null) keepBarInView(n); }
   function keepBarInView(n: number) {
+    if (lookedAwayRef.current) { if (barOnScreen(n)) followPlay(); else return; }
     for (const p of omrStateRef.current?.pages ?? []) {
       const m = p.measures.find(mm => mm.n === n);
       if (!m) continue;
@@ -568,7 +592,7 @@ export default function Home() {
         handleAnnotationAdd({
           id: uid(), type: 'text', page: pg.page,
           x: m.x + 0.005, y: Math.max(0.02, m.y - 0.004 - k * 0.02), text: '✦ ' + mk.text,
-          color: myPersonColor ?? '#7c3aed', fontSize: 0.016, bold: k === 0,
+          color: myPersonColor ?? '#8b5cf6', fontSize: 0.016, bold: k === 0,
         });
         if (mk.kind === 'difficult' && k === 0) {
           handleAnnotationAdd({ id: uid(), type: 'highlight', page: pg.page, x: m.x, y: m.y, w: m.w, h: m.h, color: '#c4b5fd' });
@@ -577,6 +601,8 @@ export default function Home() {
       }
     }
     endHistoryBatch();
+    setActiveTool('select'); // ready to be moved, recoloured or deleted
+    addToast(t('Tap an AI mark to move it, change its color or delete it.'));
   }
   const [imslpSource, setImslpSource] = useState<{ pageUrl: string; fileUrl: string } | null>(null);
 
@@ -1742,7 +1768,7 @@ export default function Home() {
   }
 
   function handlePageChange(page: number, fromScroll = false) {
-    if (!fromScroll) pauseFollowing('page');
+    if (!fromScroll) { pauseFollowing('page'); lookAway(); }
     if (page < 0 || page >= numPages || page === currentPage) return;
     setCurrentPage(page);
     if (isHost) { // always sent: students who follow (or everyone while leading) go along
@@ -2222,7 +2248,7 @@ export default function Home() {
       {toolbarPos !== 'right' && <Toolbar key={toolbarPos} {...toolbarProps} />}
 
       {/* Thumbnail panel (left) + PDF + Chat panel (right) */}
-      <div style={{ flex: '1 1 0', overflow: 'hidden', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'row' }}>
+      <div className={toolbarPos !== 'top' ? undefined : isNarrow ? 'room-strip' : 'room-dock'} style={{ background: 'var(--room-bg)', flex: '1 1 0', overflow: 'hidden', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'row' }}>
         {thumbsOpen && pdfUrl && (
           <ThumbnailPanel
             pdfUrl={pdfUrl}
@@ -2247,6 +2273,7 @@ export default function Home() {
               onStampTemplate={stampTemplate}
               templatePreview={templateMarks}
               onSelectionChange={handleSelectionChange}
+              colorLocked={!!myPersonColor}
               isHost={isHost}
               mySocketId={mySocketId}
               myClientId={myClientId}
@@ -2283,7 +2310,7 @@ export default function Home() {
               onSymbolPlaced={rememberSymbol}
               onSymbolMenu={setSymbolMenu}
               onExitSymbolTool={exitSymbolTool}
-              onUserScroll={() => pauseFollowing('scroll')}
+              onUserScroll={() => { pauseFollowing('scroll'); lookAway(); }}
               onEraseStart={beginHistoryBatch}
               onEraseEnd={endHistoryBatch}
             />
@@ -2328,7 +2355,7 @@ export default function Home() {
         onArrange={isHost ? () => setArrangeOpen(true) : undefined}
         playOrderOn={!!playOrder}
         rightOffset={
-          chatOpen ? 314
+          chatOpen ? (toolbarPos === 'right' ? 516 : 324)
           : toolbarPos === 'right' ? 206
           : 14
         }
@@ -2337,7 +2364,7 @@ export default function Home() {
       {/* IMSLP source credit */}
       {imslpSource && (
         <div style={{
-          position: 'fixed', bottom: 24, left: 24, zIndex: 10,
+          position: 'fixed', bottom: 24, left: thumbsOpen && !isPhone ? (toolbarPos === 'top' && !isNarrow ? 284 : 220) : 24, zIndex: 10,
           display: 'flex', alignItems: 'center', gap: 5,
           padding: '4px 10px', borderRadius: 20,
           background: 'var(--surface)', border: '1px solid var(--border)',
@@ -2420,7 +2447,7 @@ export default function Home() {
           mySocketId={mySocketId}
           soundMuted={handSoundMuted}
           rightOffset={
-            chatOpen ? 314
+            chatOpen ? (toolbarPos === 'right' ? 516 : 324)
             : toolbarPos === 'right' ? 206
             : 14
           }
@@ -2448,7 +2475,7 @@ export default function Home() {
           onSetPersonColor={setPersonColor}
           onSetColorMode={setRoomColorMode}
           rightOffset={
-            chatOpen ? 314
+            chatOpen ? (toolbarPos === 'right' ? 516 : 324)
             : toolbarPos === 'right' ? 206
             : 14
           }
@@ -2515,6 +2542,12 @@ export default function Home() {
             title={t('Hide playback')} aria-label={t('Hide playback')}>
             <Glyph name="caret" size={13} />
           </button>
+          {lookedAway && playingBar != null && (
+            <button onClick={backToMusic} className="cp-pop absolute left-1/2 -top-14 z-10 -translate-x-1/2 flex items-center gap-1.5 h-9 px-4 rounded-full text-[13px] font-medium whitespace-nowrap shadow-lg"
+              style={{ background: 'var(--pop)', color: 'var(--pop-ink)' }}>
+              <Glyph name="play" size={12} /> {t('Back to the music')}
+            </button>
+          )}
           <PlaybackBar roomId={roomId}
             ready={!!omrState?.hasMusicXml && (omrState.status === 'done' || !!omrState.partial)}
             version={`${omrState?.status}:${omrState?.measureCount ?? 0}`}
@@ -2525,6 +2558,7 @@ export default function Home() {
             startBar={omrState?.highlightedMeasure ?? null}
             onBar={b => { setPlayingBar(b); if (b == null) lastPlayedLineRef.current = ''; }}
             keepInView={keepBarInView}
+            onFollowPlay={followPlay} startNear={startNear}
             onMarkOffNotes={markOffNotes}
             isHost={isHost}
             onAiMarks={placeAiMarks}
@@ -2616,7 +2650,7 @@ export default function Home() {
           prefs={omrPrefs}
           musicXmlUrl={backendUrl(`/omr/${roomId}/musicxml`)}
           rightOffset={
-            chatOpen ? 314
+            chatOpen ? (toolbarPos === 'right' ? 516 : 324)
             : toolbarPos === 'right' ? 206
             : 14
           }

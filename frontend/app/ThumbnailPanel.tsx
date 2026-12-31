@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import { useT } from '../lib/i18n';
 
 interface Props {
@@ -11,68 +12,74 @@ interface Props {
   onClose: () => void;
 }
 
-const TARGET_THUMB_WIDTH = 124;
+const PANEL_WIDTH = 184;
+
+/** One page picture, drawn at the screen's real pixels, and only when it comes near the visible part of the list. */
+function PageThumb({ doc, page, ratio }: { doc: PDFDocumentProxy; page: number; ratio: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [size, setSize] = useState<number | null>(null); // height / width once drawn
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let cancelled = false;
+    let task: RenderTask | null = null;
+    async function draw() {
+      try {
+        const pg = await doc.getPage(page + 1);
+        if (cancelled || !el) return;
+        const base = pg.getViewport({ scale: 1 });
+        // At least 2x, so thin staff lines stay clear on ordinary screens too
+        const px = el.clientWidth * Math.min(3, Math.max(2, window.devicePixelRatio || 1));
+        const viewport = pg.getViewport({ scale: px / base.width });
+        el.width = Math.round(viewport.width);
+        el.height = Math.round(viewport.height);
+        task = pg.render({ canvas: el, viewport });
+        await task.promise;
+        if (!cancelled) setSize(base.height / base.width);
+      } catch { /* cancelled, or a page that cannot be drawn: it stays blank */ }
+    }
+    const io = new IntersectionObserver(entries => {
+      if (entries.some(e => e.isIntersecting)) { io.disconnect(); draw(); }
+    }, { rootMargin: '400px 0px' });
+    io.observe(el);
+    return () => { cancelled = true; io.disconnect(); task?.cancel(); };
+  }, [doc, page]);
+
+  return (
+    <canvas ref={ref} aria-hidden="true" className="score-ink block w-full transition-opacity duration-300"
+      style={{ aspectRatio: `1 / ${size ?? ratio}`, opacity: size ? 1 : 0 }} />
+  );
+}
 
 export default function ThumbnailPanel({
   pdfUrl, currentPage, bookmarks, onPageClick, onClose,
 }: Props) {
   const t = useT();
-  const [thumbs, setThumbs] = useState<(HTMLCanvasElement | null)[]>([]);
-  const [numPages, setNumPages] = useState(0);
+  const [pdf, setPdf] = useState<{ doc: PDFDocumentProxy; ratio: number } | null>(null);
   const [showBookmarksOnly, setShowBookmarksOnly] = useState(false);
   const activeRef = useRef<HTMLButtonElement>(null);
-  const canvasRefs = useRef<(HTMLCanvasElement | null)[]>([]);
+  const numPages = pdf?.doc.numPages ?? 0;
 
-  // Load PDF and render thumbnails at small scale
   useEffect(() => {
     let cancelled = false;
-    async function load() {
+    let loading: PDFDocumentLoadingTask | null = null;
+    (async () => {
       const pdfjsLib = await import('pdfjs-dist');
-      pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
-      const doc = await pdfjsLib.getDocument({ url: pdfUrl }).promise;
       if (cancelled) return;
-      const total = doc.numPages;
-      setNumPages(total);
-      setThumbs(new Array(total).fill(null));
-      for (let i = 0; i < total; i++) {
-        if (cancelled) break;
-        try {
-          const pg = await doc.getPage(i + 1) as any;
-          const vp1 = pg.getViewport({ scale: 1 });
-          const scale = TARGET_THUMB_WIDTH / vp1.width;
-          const vp = pg.getViewport({ scale });
-          const c = document.createElement('canvas');
-          c.width = Math.round(vp.width);
-          c.height = Math.round(vp.height);
-          await pg.render({ canvasContext: c.getContext('2d')!, viewport: vp }).promise;
-          if (!cancelled) {
-            setThumbs(prev => { const a = [...prev]; a[i] = c; return a; });
-          }
-          // Yield to browser between pages
-          await new Promise<void>(r => setTimeout(r, 40));
-        } catch { /* skip failed page */ }
-      }
-    }
-    load();
-    return () => { cancelled = true; };
+      pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
+      loading = pdfjsLib.getDocument({ url: pdfUrl });
+      const doc = await loading.promise;
+      const vp = (await doc.getPage(1)).getViewport({ scale: 1 });
+      if (!cancelled) setPdf({ doc, ratio: vp.height / vp.width });
+    })().catch(err => { if (!cancelled) console.warn('Thumbnail error:', err); });
+    return () => { cancelled = true; loading?.destroy(); };
   }, [pdfUrl]);
-
-  // Redraw when thumbs arrive OR when filter toggles (canvas elements remount)
-  useEffect(() => {
-    thumbs.forEach((off, i) => {
-      if (!off) return;
-      const el = canvasRefs.current[i];
-      if (!el) return;
-      if (el.width !== off.width) el.width = off.width;
-      if (el.height !== off.height) el.height = off.height;
-      el.getContext('2d')?.drawImage(off, 0, 0);
-    });
-  }, [thumbs, showBookmarksOnly]);
 
   // Scroll active thumbnail into view when page changes
   useEffect(() => {
     activeRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }, [currentPage]);
+  }, [currentPage, pdf]);
 
   const allPages = Array.from({ length: numPages }, (_, i) => i);
   const visiblePages = showBookmarksOnly
@@ -81,13 +88,8 @@ export default function ThumbnailPanel({
 
   return (
     <div
-      className="unino-panel phone-drawer flex flex-col shrink-0"
-      style={{
-        width: 160,
-        height: '100%',
-        background: 'var(--panel-bg)',
-        borderRight: '1px solid var(--panel-border)',
-      }}
+      className="unino-panel phone-drawer room-side flex flex-col shrink-0"
+      style={{ width: PANEL_WIDTH }}
     >
       {/* Header */}
       <div
@@ -105,11 +107,12 @@ export default function ThumbnailPanel({
           </svg>
           <span className="text-[13px] font-semibold text-gray-200">{t('Pages')}</span>
           {numPages > 0 && (
-            <span className="text-[10px] text-gray-600">{numPages}</span>
+            <span className="text-[11px] tabular-nums" style={{ color: 'var(--t3)' }}>{numPages}</span>
           )}
         </div>
         <button
           onClick={onClose}
+          title={t('Close')} aria-label={t('Close')}
           className="w-7 h-7 flex items-center justify-center rounded-lg text-gray-500 hover:text-gray-200 hover:bg-white/5 transition-colors"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}
@@ -143,68 +146,31 @@ export default function ThumbnailPanel({
       )}
 
       {/* Thumbnail list */}
-      <div className="flex-1 overflow-y-auto px-2 py-2 flex flex-col gap-2">
+      <div className="flex-1 overflow-y-auto px-4 pt-3 pb-4 flex flex-col gap-3">
         {visiblePages.length === 0 && showBookmarksOnly && (
           <p className="text-[11px] text-gray-600 text-center pt-6">{t('No bookmarks yet')}</p>
         )}
 
-        {visiblePages.map(i => {
+        {pdf && visiblePages.map(i => {
           const isActive = i === currentPage;
-          const isBookmarked = bookmarks.includes(i);
-
           return (
             <button
               key={i}
               ref={isActive ? activeRef : undefined}
               onClick={() => onPageClick(i)}
-              className={`w-full rounded-lg overflow-hidden transition-all outline-none focus-visible:outline-none ${
-                isActive
-                  ? 'ring-2 ring-indigo-500 ring-offset-1 ring-offset-transparent'
-                  : 'ring-1 ring-white/[0.07] hover:ring-white/25'
-              }`}
+              aria-label={t('Page {n}', { n: i + 1 })}
+              aria-current={isActive ? 'page' : undefined}
+              className="page-thumb"
             >
-              {/* Page image */}
-              <div className="relative w-full bg-white">
-                {thumbs[i] ? (
-                  <canvas
-                    ref={el => {
-                      canvasRefs.current[i] = el;
-                      // Draw immediately on mount if thumb is already available
-                      if (el && thumbs[i]) {
-                        const off = thumbs[i]!;
-                        if (el.width !== off.width) el.width = off.width;
-                        if (el.height !== off.height) el.height = off.height;
-                        el.getContext('2d')?.drawImage(off, 0, 0);
-                      }
-                    }}
-                    className="w-full block"
-                  />
-                ) : (
-                  <div className="relative w-full bg-gray-100" style={{ paddingBottom: '141.4%' }}>
-                    <div className="absolute inset-0 flex items-center justify-center">
-                      <div className="w-4 h-4 rounded-full border-2 border-gray-200 border-t-gray-400 animate-spin" />
-                    </div>
-                  </div>
+              <span className="page-thumb-img">
+                <PageThumb doc={pdf.doc} page={i} ratio={pdf.ratio} />
+                {bookmarks.includes(i) && (
+                  <svg viewBox="0 0 24 24" fill="#f59e0b" className="absolute -top-px right-2 w-[14px] h-[18px]" preserveAspectRatio="none" aria-hidden="true">
+                    <path d="M19 21l-7-5-7 5V1h14z" />
+                  </svg>
                 )}
-
-                {/* Bookmark indicator */}
-                {isBookmarked && (
-                  <div className="absolute top-1 right-1 pointer-events-none">
-                    <svg viewBox="0 0 24 24" fill="#f59e0b" stroke="none"
-                      style={{ width: 10, height: 10 }}>
-                      <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />
-                    </svg>
-                  </div>
-                )}
-              </div>
-
-              {/* Page label */}
-              <div
-                className="px-1.5 py-0.5"
-                style={{ fontSize: 10, fontWeight: 500, color: isActive ? 'var(--color-indigo-400)' : 'var(--t4)' }}
-              >
-                {i + 1}
-              </div>
+              </span>
+              <span className="page-thumb-no">{i + 1}</span>
             </button>
           );
         })}

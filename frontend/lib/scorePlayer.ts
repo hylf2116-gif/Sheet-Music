@@ -139,6 +139,7 @@ export class ScorePlayer {
   private run = 0;
   private musicStart = 0;    // audio clock time the first note sounds (after any count-in)
   private perf: Performance;
+  private perfSpeed = 1;     // the speed the ornaments were worked out for
   private samples = new Map<Sound, SampleSet | null>();
 
   tempo = 80;                // quarter notes per minute at the start of the piece (sets the speed)
@@ -165,9 +166,16 @@ export class ScorePlayer {
   /** Score seconds that pass per real second at a given tempo (for following another player). */
   speedFor(bpm: number) { return bpm / (this.perf.baseBpm || 80); }
 
+  /** Work the notes out again when the speed changed (bar times stay the same). */
+  private fitOrnaments() {
+    if (Math.abs(this.speed - this.perfSpeed) < 0.01) return;
+    this.perfSpeed = this.speed;
+    this.perf = buildPerformance(this.score, this.perfSpeed);
+  }
+
   setScore(score: ScoreModel) {
     const was = this.playing; const at = this.currentTime();
-    this.stop(); this.score = score; this.perf = buildPerformance(score);
+    this.stop(); this.score = score; this.perf = buildPerformance(score); this.perfSpeed = 1;
     if (was) void this.play(at);
   }
 
@@ -223,6 +231,7 @@ export class ScorePlayer {
    *  so both sides hear the same note at the same time. No count-in then. */
   async play(fromT = 0, follow?: () => number) {
     this.stop();
+    this.fitOrnaments();
     const run = ++this.run;              // a newer play/stop cancels this one
     this.startT = fromT;
     const ctx = this.ensureContext();
@@ -347,6 +356,7 @@ export class ScorePlayer {
     const now = ctx.currentTime;
     const t = this.currentTime();
     this.tempo = bpm;
+    this.fitOrnaments();
     this.startT = t;
     this.startTime = now;
     this.musicStart = Math.min(this.musicStart, now);
@@ -406,7 +416,7 @@ export class ScorePlayer {
       const at = this.startTime + (n.t - this.startT) / sp;
       if (at > horizon) break;
       if (at >= ctx.currentTime - 0.02 && !this.mutedParts.has(n.part) && (this.partVolume[n.part] ?? 1) > 0) {
-        const d = Math.max(0.05, n.dur / sp);
+        const d = Math.max(n.quick ? 0.03 : 0.05, n.dur / sp);
         this.voice(n, at, d);
         this.sounding.push({ part: n.part, from: at, to: at + d });
       }
@@ -447,8 +457,9 @@ export class ScorePlayer {
     if (sound === 'piano') {
       // struck string: sounds until released (damper), then a short natural release
       gain.gain.setValueAtTime(level, at);
-      const release = at + Math.max(dur, 0.12);
-      gain.gain.setTargetAtTime(0, release, 0.09);
+      const flick = n.quick && dur < 0.12;
+      const release = at + Math.max(dur, flick ? 0.05 : 0.12);
+      gain.gain.setTargetAtTime(0, release, flick ? 0.03 : 0.09);
       end = release + 0.6;
       for (const l of layers) {
         const best = nearest(l.list);
@@ -463,8 +474,11 @@ export class ScorePlayer {
     } else {
       // bowed: soft start, held, bow release. Long notes chain overlapping pieces of the steady
       // middle of the recording with crossfades (a plain loop clicks and wobbles).
-      const attack = n.legato ? 0.04 : 0.07;
-      end = at + dur + 0.5;
+      // Ornament notes are finger work inside one bow or breath: they speak at once, past the slow
+      // start of the recording, and do not ring into the next note (that blur made them sound slow).
+      const flick = !!n.quick && dur < 0.12;
+      const attack = n.quick ? 0.012 : n.legato ? 0.04 : 0.07;
+      end = at + dur + (flick ? 0.12 : 0.5);
       // the "loud" recordings have a clean bow attack; the soft ones swell in slowly (and would
       // make every note start late by a different amount), so bowed notes always use loud ones
       const strings = sound === 'violin' || sound === 'cello';
@@ -477,8 +491,8 @@ export class ScorePlayer {
       gain.gain.setValueAtTime(0.0001, at);
       gain.gain.linearRampToValueAtTime(level * best.norm, at + attack);
       gain.gain.setValueAtTime(level * best.norm, at + Math.max(attack, dur - 0.02));
-      gain.gain.setTargetAtTime(0, at + dur, 0.08);
-      let t = at, offset = best.off;
+      gain.gain.setTargetAtTime(0, at + dur, flick ? 0.014 : 0.08);
+      let t = at, offset = best.off + (n.quick && n.legato ? Math.min(0.3, best.buf.duration / 4) : 0);
       for (let k = 0; t < end && k < 40; k++) {
         const src = ctx.createBufferSource();
         src.buffer = best.buf; src.playbackRate.value = rate;

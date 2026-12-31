@@ -113,11 +113,11 @@ html[data-invite] body::after {
   --ease:     cubic-bezier(0.25, 0.1, 0.25, 1);
 
   /* ── Dark-mode surfaces (default; overridden by [data-theme="light"]) ── */
-  --app-bg:         #141412;
-  --sidebar-bg:     #1A1A18;
+  --app-bg:         #24221f;
+  --sidebar-bg:     #2a2825;
   --sidebar-border: rgba(255,255,255,0.07);
-  --modal-bg:       #1E1E1C;
-  --panel-bg:       #1A1A18;
+  --modal-bg:       #2e2c28;
+  --panel-bg:       #2a2825;
   --panel-border:   rgba(255,255,255,0.07);
   --surface:        rgba(255,255,255,0.05);
   --surface-hover:  rgba(255,255,255,0.08);
@@ -126,10 +126,10 @@ html[data-invite] body::after {
   --border-md:      rgba(255,255,255,0.12);
 
   /* ── Dark-mode text ── */
-  --t:  #F5F5F0;
+  --t:  #ebe6db;
   --t2: #A8A8A3;
-  --t3: #8C8C87;   /* hints: still clearly readable on the dark panels (was #5E5E5A, too faint) */
-  --t4: #5A5A56;
+  --t3: #a09b91;   /* hints: still clearly readable on the dark panels (was #5E5E5A, too faint) */
+  --t4: #6d6961;
 
   /* ── Dark-mode accent tints ── */
   --accent-fg: #aeb8e8;          /* use for text/icons on dark bg */
@@ -158,11 +158,11 @@ html[data-invite] body::after {
 /* ── Light-mode overrides ───────────────────────────────────────────────────── */
 
 [data-theme="light"] {
-  --app-bg:         #F9F9F9;
-  --sidebar-bg:     #F2F2F0;
+  --app-bg:         #f3efe5;
+  --sidebar-bg:     #eee9dd;
   --sidebar-border: rgba(0,0,0,0.07);
-  --modal-bg:       #FFFFFF;
-  --panel-bg:       #FAFAFA;
+  --modal-bg:       #fbf8f1;
+  --panel-bg:       #f8f5ec;
   --panel-border:   rgba(0,0,0,0.07);
   --surface:        rgba(0,0,0,0.03);
   --surface-hover:  rgba(0,0,0,0.05);
@@ -170,10 +170,10 @@ html[data-invite] body::after {
   --border:         rgba(0,0,0,0.08);
   --border-md:      rgba(0,0,0,0.11);
 
-  --t:  #1C1C1E;
-  --t2: #5F5F64;
-  --t3: #85858A;   /* hints: readable on white (was #AEAEB2, too faint) */
-  --t4: #C2C2C7;
+  --t:  #2a2825;
+  --t2: #5d5a53;
+  --t3: #79756b;   /* hints: readable on white (was #AEAEB2, too faint) */
+  --t4: #bbb5a8;
 
   --accent:       #12246a;
   --accent-hover: #0d1c54;
@@ -388,6 +388,29 @@ html[data-invite] body::after {
 .no-scrollbar { scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
+/* Room side panels (pages, chat): cards that stand clear of the floating top bar and tools */
+.room-dock { --side-top: calc(72px + env(safe-area-inset-top)); --side-left: calc(76px + env(safe-area-inset-left)); } /* bar on top, tools on the left */
+.room-strip { --side-top: calc(126px + env(safe-area-inset-top)); } /* bar and tools both on top */
+.room-side {
+  overflow: hidden;
+  margin: var(--side-top, 12px) 0 12px var(--side-left, 12px);
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 20px;
+}
+.room-side-r { margin-left: 0; margin-right: 12px; }
+.page-thumb { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 100%; flex-shrink: 0; outline: none; }
+.page-thumb-img {
+  position: relative; display: block; width: 100%; overflow: hidden; border-radius: 6px; background: var(--score-paper);
+  box-shadow: 0 0 0 1px var(--panel-border), 0 4px 12px -6px rgba(0, 0, 0, 0.35);
+  transition: box-shadow .2s, transform .2s;
+}
+.page-thumb:hover .page-thumb-img { transform: translateY(-1px); }
+.page-thumb:focus-visible .page-thumb-img { box-shadow: 0 0 0 2px var(--panel-bg), 0 0 0 4px var(--accent); }
+.page-thumb[aria-current] .page-thumb-img { box-shadow: 0 0 0 2px var(--panel-bg), 0 0 0 4px var(--pop); }
+.page-thumb-no { font-size: 11px; line-height: 16px; min-width: 22px; padding: 0 6px; border-radius: 8px; font-variant-numeric: tabular-nums; color: var(--t3); }
+.page-thumb[aria-current] .page-thumb-no { background: var(--pop); color: var(--pop-ink); font-weight: 600; }
+
 /* Phones: floating panels become a bottom sheet, the thumbnail list a left drawer */
 @media (max-width: 767px) {
   .phone-sheet {
@@ -402,6 +425,7 @@ html[data-invite] body::after {
     padding-bottom: env(safe-area-inset-bottom);
     box-shadow: 0 -8px 32px rgba(0,0,0,0.25) !important;
   }
+  .room-side { margin: 0; border: 0; border-radius: 0; }
   .unino-panel.phone-sheet { height: 70dvh !important; }
   .phone-drawer {
     position: fixed !important;
@@ -445,9 +469,9 @@ html[data-invite] body::after {
    Nearly transparent glass with a bright rim, ink-black accents, hairlines, serif numerals.
    Used by the tool dock, the room capsule, the panels rail and the player. */
 :root {
-  --cp-glass: rgba(255, 255, 255, 0.34);
-  --cp-glass-strong: rgba(255, 255, 255, 0.82);
-  --cp-rim: rgba(255, 255, 255, 0.95);
+  --cp-glass: rgba(252, 248, 239, 0.42);
+  --cp-glass-strong: rgba(251, 247, 238, 0.88);
+  --cp-rim: rgba(255, 253, 247, 0.85);
   --cp-hair: rgba(29, 27, 24, 0.16);
   --cp-shade: rgba(30, 25, 18, 0.16);
   --cp-ink: #0d1b4c;
@@ -462,8 +486,8 @@ html[data-invite] body::after {
   --cp-serif: var(--font-fraunces), "Songti SC", Georgia, "Times New Roman", serif;
 }
 [data-theme="dark"] {
-  --cp-glass: rgba(26, 24, 21, 0.74);
-  --cp-glass-strong: rgba(58, 54, 48, 0.9);
+  --cp-glass: rgba(48, 45, 40, 0.78);
+  --cp-glass-strong: rgba(64, 60, 53, 0.93);
   --cp-rim: rgba(255, 255, 255, 0.22);
   --cp-hair: rgba(255, 255, 255, 0.14);
   --cp-shade: rgba(0, 0, 0, 0.45);
@@ -488,8 +512,8 @@ html[data-invite] body::after {
   isolation: isolate;
   color: var(--cp-ink);
   background: var(--cp-glass);
-  -webkit-backdrop-filter: blur(16px) saturate(200%) brightness(1.05);
-  backdrop-filter: blur(16px) saturate(200%) brightness(1.05);
+  -webkit-backdrop-filter: blur(16px) saturate(125%);
+  backdrop-filter: blur(16px) saturate(125%);
   box-shadow: inset 0 1.5px 0 var(--cp-rim), inset 0 0 0 0.5px var(--cp-rim), 0 0 0 0.5px var(--cp-hair), 0 16px 40px -18px var(--cp-shade), 0 1px 2px var(--cp-shade);
 }
 .cp-glass::before {
@@ -558,11 +582,15 @@ html.ui-idle .q-bottom-extra { opacity: 0; max-width: 0 !important; padding: 0 !
     box-shadow: 0 1px 2px rgba(0,0,0,0.04), 0 12px 40px -12px rgba(0,0,0,0.12);
   }
   .score-paper.is-clean { background: var(--score-paper, #ffffff); }
-  :root { --score-paper: #fffffe; }
-  [data-theme="dark"] { --score-paper: #1e1e21; }
+  /* soft paper and warm charcoal: easier on the eyes than pure white and black */
+  :root { --score-paper: #faf5e9; }
+  [data-theme="dark"] { --score-paper: #302d29; }
+  /* pages still shown as the original picture get the same softening */
+  .score-paper:not(.is-clean) canvas { filter: sepia(0.16) brightness(0.98); }
+  [data-theme="dark"] .score-paper:not(.is-clean) canvas { filter: sepia(0.25) brightness(0.78); }
   [data-theme="dark"] .score-paper { box-shadow: 0 0 0 1px rgba(255,255,255,0.05), 0 12px 40px -12px rgba(0,0,0,0.6); }
   /* dark mode: black ink becomes soft white ink */
-  [data-theme="dark"] .score-ink { filter: invert(1) brightness(0.9); }
+  [data-theme="dark"] .score-ink { filter: invert(1) sepia(0.22) brightness(0.86); }
   /* Highlighter on the dark clean page: "multiply" would vanish into the dark paper, so it is
      lightened onto it instead and made a little stronger. */
   [data-theme="dark"] .score-paper.is-clean .hl-mark { mix-blend-mode: screen !important; stroke-opacity: 0.55; }
@@ -711,10 +739,11 @@ button:not(:disabled, .cp-btn, .cp-chip):active, label[data-tour]:active { scale
 .uh-now:focus-visible, .uh-tiles .in-tile:focus-visible { outline: 2px solid var(--pop-head); outline-offset: 2px; }
 .uh-tiles .in-tile { font-size: 10px; }
 .uh-soon .in-art { opacity: .38; filter: grayscale(1); }
-.hs-note { font: italic 600 46px Georgia, serif; paint-order: stroke; stroke: #fffefb; stroke-width: 9px; stroke-linejoin: round; } .hs-note:lang(zh) { font: 600 42px "Kaiti SC", STKaiti, KaiTi, serif; }
+[data-theme="dark"] .hs-sheet { filter: brightness(.84); }
+.hs-note { font: italic 600 46px Georgia, serif; paint-order: stroke; stroke: #fbf6ea; stroke-width: 9px; stroke-linejoin: round; } .hs-note:lang(zh) { font: 600 42px "Kaiti SC", STKaiti, KaiTi, serif; }
 /* A pile of pages; the front one swings out and goes to the back */
 .hs { position: relative; aspect-ratio: 1548 / 1180; transition: transform .6s var(--cp-ease); transform: perspective(1100px) rotateY(calc(var(--mx) * 5deg)) rotateX(calc(var(--my) * -4deg)); }
-.hs-sheet { position: absolute; inset: 0; border-radius: 7px; overflow: hidden; background: #fffefb; box-shadow: 0 0 0 1px rgba(20,18,14,.07), 0 10px 30px rgba(20,18,14,.16); transform-origin: 0 100%; transition: transform .8s var(--cp-ease); }
+.hs-sheet { position: absolute; inset: 0; border-radius: 7px; overflow: hidden; background: #fbf6ea; box-shadow: 0 0 0 1px rgba(20,18,14,.07), 0 10px 30px rgba(20,18,14,.16); transform-origin: 0 100%; transition: transform .8s var(--cp-ease); }
 .hs-sheet img, .hs-sheet svg { position: absolute; inset: 0; width: 100%; height: 100%; } .hs-sheet img { mix-blend-mode: multiply; }
 .hs-sheet[data-pos="0"] { z-index: 3; } .hs-sheet[data-pos="1"] { z-index: 2; transform: translate(3.5%, 4%) rotate(2.6deg); } .hs-sheet[data-pos="2"] { z-index: 1; transform: translate(7%, 8%) rotate(5.2deg); }
 .hs-sheet::after { content: ''; position: absolute; inset: 0; background: #2a2418; opacity: 0; transition: opacity .8s; } .hs-sheet[data-pos="1"]::after { opacity: .05; } .hs-sheet[data-pos="2"]::after { opacity: .1; }
@@ -810,7 +839,9 @@ button:not(:disabled, .cp-btn, .cp-chip):active, label[data-tour]:active { scale
 .in-art .l, .in-art .s, .in-art .bl, .in-art .al, .in-art .k, .in-art .kb { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.3; stroke: var(--ih); }
 .in-art .s { stroke: var(--ia); stroke-width: 1; } .in-art .bl { stroke: var(--ib); stroke-width: 1.8; } .in-art .bl.t { stroke-width: 2.6; } .in-art .al { stroke: var(--ia); stroke-width: 3; } .in-art .k { stroke: var(--ia); stroke-width: 1; stroke-linecap: butt; } .in-art .kb { stroke: var(--ia); stroke-width: 2.8; stroke-linecap: butt; }
 
-:root { --accent: #3a55c4; --accent-hover: #5269cb; --accent-rgb: 58, 85, 196; --accent-soft-rgb: 172, 184, 230; --accent-solid: #3a55c4; --accent-fg: #acb8e6; --accent-bg: rgba(58, 85, 196, 0.22); --accent-wash: rgba(58, 85, 196, 0.10); --pop: #ffc233; --pop-ink: #33270a; --cp-live: #ffc233; --cp-ink: #f3eee6; --logo-1: #12246a; --logo-2: #091235; --logo-3: #3a55c4; --page-1: #0f1324; --page-2: #101736; --page-3: #1d264d; --page-4: #262014; --page-ink: #f6f4ef; --pop-head: #ffc233; --room-bg: #141412; }
-[data-theme="light"] { --accent: #12246a; --accent-hover: #0f1e57; --accent-rgb: 18, 36, 106; --accent-fg: #12246a; --accent-bg: rgba(18, 36, 106, 0.08); --cp-live: #89681b; --cp-ink: #0e1b51; --page-1: #fafbfe; --page-2: #f3f5fb; --page-3: #e5e9f7; --page-4: #fff4da; --page-ink: #12246a; --pop-head: #b18623; --room-bg: #f5f5f7; }
+:root { --accent: #3a55c4; --accent-hover: #5269cb; --accent-rgb: 58, 85, 196; --accent-soft-rgb: 172, 184, 230; --accent-solid: #3a55c4; --accent-fg: #acb8e6; --accent-bg: rgba(58, 85, 196, 0.22); --accent-wash: rgba(58, 85, 196, 0.10); --pop: #ffc233; --pop-ink: #33270a; --cp-live: #ffc233; --cp-ink: #f3eee6; --logo-1: #12246a; --logo-2: #091235; --logo-3: #3a55c4; --page-1: #202230; --page-2: #1c233f; --page-3: #2b3357; --page-4: #3a3221; --page-ink: #f6f4ef; --pop-head: #ffc233; --room-bg: #24221f; }
+[data-theme="light"] { --accent: #12246a; --accent-hover: #0f1e57; --accent-rgb: 18, 36, 106; --accent-fg: #12246a; --accent-bg: rgba(18, 36, 106, 0.08); --cp-live: #816219; --cp-ink: #0e1b51; --page-1: #f1eee7; --page-2: #ebe9e6; --page-3: #dedee3; --page-4: #f8e9c7; --page-ink: #12246a; --pop-head: #a37c21; --room-bg: #ebe6da; }
 /* The main colour as text needs its light version on dark surfaces */
 [data-theme="dark"] .text-indigo-600 { color: var(--accent-fg); }
+
+

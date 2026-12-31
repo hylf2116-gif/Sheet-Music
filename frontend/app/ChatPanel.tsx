@@ -50,13 +50,8 @@ export default function ChatPanel({ messages, mySocketId, onSend, onClose }: Pro
 
   return (
     <div
-      className="unino-panel phone-sheet flex flex-col shrink-0"
-      style={{
-        width: 300,
-        height: '100%',
-        background: 'var(--panel-bg)',
-        borderLeft: '1px solid var(--panel-border)',
-      }}
+      className="unino-panel phone-sheet room-side room-side-r flex flex-col shrink-0"
+      style={{ width: 300 }}
     >
       {/* Header */}
       <div
