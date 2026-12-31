@@ -14,7 +14,8 @@ import { usePitch } from '../hooks/usePitch';
 // being played and keeps it on screen (turning pages). Each person plays on their own device.
 export interface AiMark { bar: number; kind: string; text: string }
 
-export default function PlaybackBar({ roomId, ready, version, partial, imported, barBoxCount, startBar, onBar, keepInView, onScore, onMarkOffNotes, isHost, onAiMarks, canPick, pickMode, onPickMode, pickedBar, onLoopBars, readingScore, syncIn, follow, onSyncOut, showBarNumbers, onToggleBarNumbers, onOpenBars, onFollowPlay, startNear }: {
+export default function PlaybackBar({ roomId, ready, version, partial, imported, barBoxCount, startBar, onBar, keepInView, onScore, onMarkOffNotes, isHost, onAiMarks, canPick, pickMode, onPickMode, pickedBar, onLoopBars, readingScore, syncIn, follow, onSyncOut, showBarNumbers, onToggleBarNumbers, onOpenBars, onFollowPlay, startNear, simple }: {
+  simple?: boolean;                     // everyday buttons only: AI marks move into the More panel
   onFollowPlay?: () => void;            // Play was pressed or a bar chosen: the page goes along again
   startNear?: (bar: number) => number;  // the person looked elsewhere: start on the page they are looking at
   syncIn?: { playing: boolean; t: number; tempo: number; on: boolean; received: number } | null; // teacher's player (students)
@@ -517,7 +518,7 @@ export default function PlaybackBar({ roomId, ready, version, partial, imported,
             {/* The bar only holds what is used all the time; everything else lives here */}
             <div className="flex flex-col gap-1.5">
               {isHost && onAiMarks && (
-                <button onClick={() => { askAi(); setShowMore(false); }} disabled={!score || aiBusy} className="cp-chip sm:hidden w-full justify-center" style={{ boxShadow: 'inset 0 0 0 1px var(--cp-ink)' }}>
+                <button onClick={() => { askAi(); setShowMore(false); }} disabled={!score || aiBusy} className={`cp-chip ${simple ? '' : 'sm:hidden'} w-full justify-center`} style={{ boxShadow: 'inset 0 0 0 1px var(--cp-ink)' }}>
                   <Glyph name="spark" size={14} /> {aiBusy ? t('Thinking…') : t('AI marks')}
                 </button>
               )}
@@ -642,7 +643,7 @@ export default function PlaybackBar({ roomId, ready, version, partial, imported,
             {(parts.length > 2 ? [] : parts.length ? parts : [t('Score')]).map((name, i) => {
               const off = partOff(i), live = activeParts.includes(i) && !off;
               return (
-                <div key={i} className="flex items-center rounded-full transition-all" style={{ background: off ? 'transparent' : 'var(--cp-glass-strong)', boxShadow: off ? 'inset 0 0 0 1px var(--cp-hair)' : '0 1px 2px rgba(0,0,0,.08)' }}>
+                <div key={i} className={`${parts.length > 1 ? 'flex' : 'hidden sm:flex' /* one part: on phones the arrow is enough */} items-center rounded-full transition-all`} style={{ background: off ? 'transparent' : 'var(--cp-glass-strong)', boxShadow: off ? 'inset 0 0 0 1px var(--cp-hair)' : '0 1px 2px rgba(0,0,0,.08)' }}>
                   <button onClick={() => { setSolo(null); setMuted(m => (m.includes(i) ? m.filter(x => x !== i) : [...m, i])); }} aria-pressed={!off}
                     title={off ? t('Turn {part} on', { part: name }) : t('Mute {part} (e.g. the student plays it)', { part: name })}
                     className="h-7 pl-2.5 pr-2 rounded-full flex items-center gap-1.5 text-[12px] font-medium transition-transform active:scale-95"
@@ -670,7 +671,7 @@ export default function PlaybackBar({ roomId, ready, version, partial, imported,
               {t('Mark them on the score')}
             </button>
           )}
-          {isHost && onAiMarks && (
+          {isHost && onAiMarks && !simple && (
             <button onClick={askAi} disabled={!score || aiBusy} className="cp-chip q-bottom-extra hidden sm:flex" style={{ boxShadow: 'inset 0 0 0 1px var(--cp-ink)' }}
               title={aiMsg || t('AI suggests teaching marks for this score (fingering, shifts, bowing, hard spots)')}>
               <Glyph name="spark" size={14} /><span className="hidden xl:inline">{aiBusy ? t('Thinking…') : t('AI marks')}</span>

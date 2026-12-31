@@ -71,6 +71,9 @@ export interface ToolbarProps {
   onOpenHandsPanel?: () => void;
   // Phone layout: two rows (status + tools) with larger touch targets
   compact?: boolean;
+  // Simple mode: only the everyday tools; "More" at the end of the dock shows the rest
+  simple?: boolean;
+  onToggleSimple?: () => void;
   // Color by person: my color (all my marks use it), and whether I may change it
   personColor?: string;
   canPickPersonColor?: boolean;
@@ -123,6 +126,7 @@ const ANNOTATE_TOOLS = [
   { id: 'select',    label: 'Select'    },
   { id: 'laser',     label: 'Laser'     },
 ];
+const SIMPLE_TOOLS = ['select', 'pen', 'highlight', 'eraser', 'text'];
 const DRAW_TOOLS = new Set(['pen', 'highlight', 'ellipse', 'line', 'arrow', 'text', 'symbol', 'template']);
 
 // ─── Icons ────────────────────────────────────────────────────────────────────
@@ -277,7 +281,7 @@ export default function Toolbar(p: ToolbarProps) {
     const btn = dockRef.current?.querySelector<HTMLElement>(`[data-tool="${p.activeTool}"]`);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- measured from the laid-out dock
     setPillAt(btn ? { x: btn.offsetLeft, y: btn.offsetTop } : null);
-  }, [p.activeTool, p.pos, p.compact]);
+  }, [p.activeTool, p.pos, p.compact, p.simple]);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({
     annotate: false, navigate: false, room: false, tools: false,
   });
@@ -763,7 +767,10 @@ export default function Toolbar(p: ToolbarProps) {
   }
 
   if (glass) {
-    const GROUPS = [['select', 'pen', 'highlight', 'eraser'], ['ellipse', 'line', 'arrow', 'text', 'symbol', 'template'], ['laser']];
+    // In simple mode a tool from "More" stays visible for as long as it is the one in use
+    const GROUPS = p.simple
+      ? [SIMPLE_TOOLS.includes(p.activeTool) || !ANNOTATE_TOOLS.some(x => x.id === p.activeTool) ? SIMPLE_TOOLS : [...SIMPLE_TOOLS, p.activeTool]]
+      : [['select', 'pen', 'highlight', 'eraser'], ['ellipse', 'line', 'arrow', 'text', 'symbol', 'template'], ['laser']];
     const label = (id: string) => t(ANNOTATE_TOOLS.find(x => x.id === id)?.label ?? id);
     const hasOptions = (id: string) => DRAW_TOOLS.has(id) || id === 'eraser';
     const pick = (id: string, el: HTMLElement) => {
@@ -825,7 +832,7 @@ export default function Toolbar(p: ToolbarProps) {
             style={{ background: p.copied ? '#2f9e5b' : 'var(--cp-ink)', color: 'var(--cp-paper)' }}>
             <Icon name={p.copied ? 'check' : 'link'} size={14} />{p.copied ? t('Copied') : t('Share')}
           </button>
-          {!p.compact && <PosMenu />}
+          {!p.compact && !p.simple && <PosMenu />}
         </div>
         {/* Rendered on <body>: inside the bar it was clipped and never showed */}
         {peopleOpen && p.isHost && typeof document !== 'undefined' && createPortal(<PeoplePanel p={p} onClose={() => setPeopleOpen(false)} />, document.body)}
@@ -856,8 +863,28 @@ export default function Toolbar(p: ToolbarProps) {
             <span key={swatch} className="block w-[22px] h-[22px] rounded-full cp-pop" style={{ background: swatch, boxShadow: '0 0 0 2px var(--cp-glass-strong), 0 0 0 3px var(--cp-hair)' }} />
           </button>
           <button onClick={p.onUndo} disabled={!p.canUndo} title={t('Undo (Cmd/Ctrl+Z)')} aria-label={t('Undo')} className="cp-btn w-10 h-10"><Icon name="undo" size={17} /></button>
-          <button onClick={p.onRedo} disabled={!p.canRedo} title={t('Redo (Shift+Cmd/Ctrl+Z)')} aria-label={t('Redo')} className="cp-btn w-10 h-10"><Icon name="redo" size={17} /></button>
-          <button onClick={p.onClearAll} title={t('Clear all')} aria-label={t('Clear all')} className="cp-btn w-10 h-10 hover:!text-red-500"><Icon name="trash" size={17} /></button>
+          {!p.simple && (
+            <>
+              <button onClick={p.onRedo} disabled={!p.canRedo} title={t('Redo (Shift+Cmd/Ctrl+Z)')} aria-label={t('Redo')} className="cp-btn w-10 h-10"><Icon name="redo" size={17} /></button>
+              <button onClick={p.onClearAll} title={t('Clear all')} aria-label={t('Clear all')} className="cp-btn w-10 h-10 hover:!text-red-500"><Icon name="trash" size={17} /></button>
+            </>
+          )}
+          {p.onToggleSimple && (
+            <>
+              {!p.compact && <span className="cp-sep h-px w-6 my-1" />}
+              <button onClick={p.onToggleSimple} data-tour="more" aria-expanded={!p.simple} title={p.simple ? t('Show all tools') : t('Only the everyday tools')}
+                className="cp-btn w-10 h-11 shrink-0 flex-col gap-0.5 z-[1]"
+                // all tools open: the way back stays in reach when the dock scrolls
+                style={{ color: 'var(--cp-ink)', ...(p.simple ? {} : { position: 'sticky', bottom: -2, right: -2, background: 'var(--cp-dock-end)', borderRadius: 14 }) }}>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                  {p.simple
+                    ? <><rect x="4" y="4" width="6.5" height="6.5" rx="1.8" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8" /><path d="M16.75 13.8v6M13.75 16.8h6" /></>
+                    : <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />}
+                </svg>
+                <span className="text-[10px] leading-none font-medium">{p.simple ? t('More') : t('Less')}</span>
+              </button>
+            </>
+          )}
         </div>
 
         {/* The chosen tool's options, beside the dock */}

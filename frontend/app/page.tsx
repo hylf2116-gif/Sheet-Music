@@ -194,7 +194,7 @@ function FBtn({ icon, active, onClick, title, amber, badge, dot }: {
     );
 }
 
-function FloatingCluster(p: FloatingClusterProps & { compact?: boolean }) {
+function FloatingCluster(p: FloatingClusterProps & { compact?: boolean; simple?: boolean }) {
   const t = useT();
   // On phones the cluster folds into one "more" button in the bottom-right corner.
   const [open, setOpen] = useState(false);
@@ -206,6 +206,15 @@ function FloatingCluster(p: FloatingClusterProps & { compact?: boolean }) {
       }}>
         <FBtn icon="more" active={false} onClick={() => setOpen(true)} title={t('More tools')}
           badge={p.chatOpen ? 0 : p.chatUnread} />
+      </div>
+    );
+  }
+  // Simple mode: these tools wait behind "More". Only a new message still shows itself.
+  if (p.simple && !p.compact) {
+    if (!p.chatUnread || p.chatOpen) return null;
+    return (
+      <div className="cp-glass cp-pop" style={{ position: 'fixed', right: p.rightOffset, bottom: 24, zIndex: 40, borderRadius: 18, padding: 5 }}>
+        <FBtn icon="chat" active={false} onClick={p.onToggleChat} title={t('Chat')} badge={p.chatUnread} />
       </div>
     );
   }
@@ -745,6 +754,15 @@ export default function Home() {
     return () => { clearTimeout(timer); evs.forEach(e => window.removeEventListener(e, wake)); root.classList.remove('ui-idle'); };
   }, [stage]);
   const toolbarPos: ToolbarPos = isNarrow ? 'top' : savedToolbarPos;
+  // Simple mode (the default): a lesson starts with the everyday tools only. Remembered on this device.
+  const [simple, setSimple] = useState(true);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the saved choice is only known in the browser
+  useEffect(() => { try { if (localStorage.getItem('unino_all_tools') === '1') setSimple(false); } catch {} }, []);
+  const simpleOn = simple && toolbarPos === 'top';
+  function toggleSimple() {
+    try { localStorage.setItem('unino_all_tools', simple ? '1' : '0'); } catch {}
+    setSimple(!simple);
+  }
   useEffect(() => {
     const saved = localStorage.getItem(POS_KEY) as ToolbarPos | null;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- load saved settings after mount (localStorage is not available during server render)
@@ -838,7 +856,7 @@ export default function Home() {
       waitFor: () => { if (drawStartRef.current == null) drawStartRef.current = myMarksRef.current; return myMarksRef.current > drawStartRef.current; },
       doneText: t('Nice! A student in this room sees that the moment you draw it.') },
     { target: 'text', title: t('Write words, symbols or ready-made marks'),
-      body: t('Next to the pen: text (bold, colors, Chinese), arrows, music symbols, and templates like “Practice here ×3” in one tap.') },
+      body: t('Next to the pen is text (bold, colors, Chinese). Arrows, music symbols and templates like “Practice here ×3” are under More.') },
     { target: 'share', title: t('Invite your student'),
       body: t('Share copies a link. Your student opens it in any browser, phone or iPad, no app or account, and you both draw on the same score live.') },
     { target: 'nav', title: t('Turn pages and zoom'),
@@ -2173,6 +2191,8 @@ export default function Home() {
   const toolbarProps = {
     pos: toolbarPos,
     compact: isNarrow,
+    simple: simpleOn,
+    onToggleSimple: toolbarPos === 'top' ? toggleSimple : undefined,
     personColor: myPersonColor,
     members,
     canManageHosts: isHost && !isCoHost,
@@ -2357,6 +2377,7 @@ export default function Home() {
         onExportPDF={handleExportPDF}
         onSummary={() => setShowSummary(true)}
         compact={isPhone}
+        simple={simpleOn}
         onArrange={isHost ? () => setArrangeOpen(true) : undefined}
         playOrderOn={!!playOrder}
         rightOffset={
@@ -2566,6 +2587,7 @@ export default function Home() {
             onFollowPlay={followPlay} startNear={startNear}
             onMarkOffNotes={markOffNotes}
             isHost={isHost}
+            simple={simpleOn}
             onAiMarks={placeAiMarks}
             canPick={!!measuresByPage}
             pickMode={playPick} onPickMode={setPlayPick}
