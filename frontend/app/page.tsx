@@ -21,6 +21,8 @@ import NicknameModal from './NicknameModal';
 import { OpeningScreen, MoveScreen, ConnectionNotice, BrowserTip, inWeChat, type Opening } from './Arrival';
 import RaisedHandsPanel from './RaisedHandsPanel';
 import { upsertSession, fetchRecentSessions, deleteSession, type RecentSession } from '../lib/sessions';
+import { InviteDialog, MyHomework, StudentsPanel } from './Homework';
+import { EMPTY_STUDIO, fetchStudio, type Studio } from '../lib/studio';
 import { fetchMyRooms, hasHostToken, deleteRoomForEveryone, loadPinned, savePinned, type LibraryRoom } from '../lib/library';
 import ScoreLibrary from './ScoreLibrary';
 import TechniqueLibrary from './TechniqueLibrary';
@@ -423,6 +425,9 @@ export default function Home() {
   const [techFocus, setTechFocus] = useState<string | null>(null); // open the technique library on this technique
   const [showSummary, setShowSummary] = useState(false);
   const [showLibrary, setShowLibrary] = useState(false);
+  const [studio, setStudio] = useState<Studio>(EMPTY_STUDIO); // my students, my teachers, homework
+  const [studentsPanel, setStudentsPanel] = useState<{ id?: string } | null>(null);
+  const [invite, setInvite] = useState<string | null>(null);  // code from a teacher's ?invite= link
   const [libraryStudent, setLibraryStudent] = useState<string | undefined>(undefined);
   function openLibrary(student?: string) { setLibraryStudent(student); setShowLibrary(true); }
   // Pinned scores for the sidebar (this browser).
@@ -1068,6 +1073,7 @@ export default function Home() {
     if (rid && move && inWeChat()) setMoving(rid);
     else if (rid && move) arriveFromWeChat(rid, move);
     else if (rid) joinRoom(rid);
+    else if (params.get('invite')) setInvite(params.get('invite'));
     requestAnimationFrame(() => { delete document.documentElement.dataset.invite; }); // see layout.tsx
 
     socket.on('load-shapes', (existing: any[]) => {
@@ -1522,6 +1528,19 @@ export default function Home() {
     return () => { cancelled = true; };
   }, [stage, user?.id]);
 
+  // Homework: refreshed when the home page shows and whenever the person comes back to this tab.
+  useEffect(() => {
+    if (stage !== 'home' || !user?.id) return;
+    let cancelled = false;
+    const load = () => {
+      if (document.visibilityState === 'visible') fetchStudio().then(s => { if (!cancelled) setStudio(s); }).catch(() => {});
+    };
+    load();
+    document.addEventListener('visibilitychange', load);
+    return () => { cancelled = true; document.removeEventListener('visibilitychange', load); setStudio(EMPTY_STUDIO); };
+  }, [stage, user?.id]);
+  function closeInvite() { setInvite(null); window.history.replaceState({}, '', '/'); }
+
   // Recent list: hide a room for me only.
   async function removeFromRecent(s: RecentSession) {
     setRecentSessions(prev => prev.filter(x => x.id !== s.id));
@@ -1973,6 +1992,8 @@ export default function Home() {
             onOpenRoom={joinRoom}
             onNewSession={() => sidebarUploadRef.current?.click()}
             onShowLibrary={openLibrary}
+            linked={studio.students}
+            onShowStudents={id => (user ? setStudentsPanel({ id }) : setShowAuthModal(true))}
             uploading={loading}
           />
         )}
@@ -2054,6 +2075,8 @@ export default function Home() {
 
           {/* ── Main content ── */}
           <main className="relative z-10 flex flex-col items-center justify-center px-4 sm:px-6 pt-2 pb-16 text-center flex-1">
+
+            {user && <MyHomework teachers={studio.teachers} onStudio={setStudio} onOpen={joinRoom} />}
 
             {/* Recent sessions — logged-in only. One slim line, so the lesson cards below stay in view:
                 three lessons side by side on a computer, the latest one on a phone. */}
@@ -2198,6 +2221,16 @@ export default function Home() {
 
         {showAuthModal && <AuthModal onClose={() => setShowAuthModal(false)} />}
 
+        {studentsPanel && user && (
+          <StudentsPanel studio={studio} rooms={myRooms} initial={studentsPanel.id}
+            teacherName={((user.user_metadata?.full_name as string) ?? '').trim() || publicName(user)}
+            onStudio={setStudio} onOpen={rid => { setStudentsPanel(null); joinRoom(rid); }} onClose={() => setStudentsPanel(null)} />
+        )}
+        {invite && !showAuthModal && !authLoading && (
+          <InviteDialog code={invite} signedIn={!!user} onSignIn={() => setShowAuthModal(true)}
+            onAccepted={s => { setStudio(s); closeInvite(); addToast(t('You are connected. Homework will show up here.')); }} onClose={closeInvite} />
+        )}
+
         {showLibrary && (
           <ScoreLibrary
             rooms={myRooms}
@@ -2235,7 +2268,7 @@ export default function Home() {
             onSignOut={handleSignOut}
           />
         )}
-        {tutorial === 'home' && <Tour steps={homeTutorialSteps} onClose={endTutorial} />}
+        {tutorial === 'home' && !invite && <Tour steps={homeTutorialSteps} onClose={endTutorial} />}
       </div>
     );
   }

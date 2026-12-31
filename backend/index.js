@@ -524,6 +524,15 @@ app.post('/room/:roomId/delete', async (req, res) => {
   res.json({ ok: true });
 });
 
+// ── Students and homework ─────────────────────────────────────────────────
+const STUDIO_FILE = path.join(DATA_DIR, 'studio.json');
+require('./studio')({
+  app, file: STUDIO_FILE, verifyUser: verifySupabaseToken,
+  getRoom: (id) => (Object.hasOwn(rooms, id) ? rooms[id] : null),
+  isHost: (room, hostToken) => requestIsHost(room, hostToken, null),
+  limit: rateLimit(1200, 60 * 60 * 1000, 'Too many tries. Try again in an hour.'),
+});
+
 // ── Technique library ─────────────────────────────────────────────────────
 // Every technique mark (vibrato, slides, …) across the scores this person hosts, so a teacher can
 // collect all earlier examples of one technique. Demo clips are kept per mark in room.clips.
@@ -1590,8 +1599,11 @@ function backupRooms() {
     fs.mkdirSync(BACKUP_DIR, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     fs.copyFileSync(ROOMS_FILE, path.join(BACKUP_DIR, `rooms-${stamp}.json`));
-    const old = fs.readdirSync(BACKUP_DIR).filter((f) => f.startsWith('rooms-')).sort();
-    for (const f of old.slice(0, Math.max(0, old.length - 28))) fs.rmSync(path.join(BACKUP_DIR, f), { force: true });
+    if (fs.existsSync(STUDIO_FILE)) fs.copyFileSync(STUDIO_FILE, path.join(BACKUP_DIR, `studio-${stamp}.json`));
+    for (const kind of ['rooms-', 'studio-']) {
+      const old = fs.readdirSync(BACKUP_DIR).filter((f) => f.startsWith(kind)).sort();
+      for (const f of old.slice(0, Math.max(0, old.length - 28))) fs.rmSync(path.join(BACKUP_DIR, f), { force: true });
+    }
   } catch (err) { console.error('Backup failed:', err.message); }
 }
 setTimeout(backupRooms, 30_000);

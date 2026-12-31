@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import Glyph from './Glyph';
 import type { LibraryRoom } from '../lib/library';
+import type { Student } from '../lib/studio';
 import { useT } from '../lib/i18n';
 
 // Home sidebar: a teacher's workspace. It does not repeat the Recent list from the page;
@@ -15,6 +16,8 @@ interface Props {
   onOpenRoom: (roomId: string) => void;
   onNewSession: () => void;               // opens the PDF picker
   onShowLibrary: (student?: string) => void; // '' = scores without a student
+  linked: Student[];                      // connected (or invited) students, with homework
+  onShowStudents: (linkId?: string) => void;
   uploading?: boolean;
 }
 
@@ -46,7 +49,7 @@ function Foot() {
   );
 }
 
-export default function Sidebar({ open, onToggle, myRooms, pinned, onOpenRoom, onNewSession, onShowLibrary, uploading }: Props) {
+export default function Sidebar({ open, onToggle, myRooms, pinned, onOpenRoom, onNewSession, onShowLibrary, linked, onShowStudents, uploading }: Props) {
   const t = useT();
 
   const pinnedRooms = useMemo(
@@ -56,8 +59,10 @@ export default function Sidebar({ open, onToggle, myRooms, pinned, onOpenRoom, o
   const students = useMemo(() => {
     const map = new Map<string, number>();
     for (const r of myRooms) if (r.studentTag) map.set(r.studentTag, (map.get(r.studentTag) ?? 0) + 1);
+    for (const s of linked) map.delete(s.name);   // connected students have their own row
     return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-  }, [myRooms]);
+  }, [myRooms, linked]);
+  const news = linked.reduce((n, s) => n + s.news, 0);
   const unassigned = myRooms.filter(r => !r.studentTag).length;
 
   const row = 'w-full flex items-center gap-2.5 px-2.5 py-2 text-left sb-row';
@@ -78,6 +83,11 @@ export default function Sidebar({ open, onToggle, myRooms, pinned, onOpenRoom, o
         <button onClick={() => onShowLibrary()} title={t('My Scores')} aria-label={t('My Scores')}
           className="w-9 h-9 rounded-lg flex items-center justify-center hover:bg-[var(--surface)] mt-2" style={{ color: 'var(--t2)' }}>
           <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><path d="M4 19.5V5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z" /><path d="M8 7h6" /></svg>
+        </button>
+        <button onClick={() => onShowStudents()} title={t('Students and homework')} aria-label={t('Students and homework')}
+          className="relative w-9 h-9 rounded-lg flex items-center justify-center hover:bg-[var(--surface)]" style={{ color: 'var(--t2)' }}>
+          <Glyph name="people" size={18} />
+          {news > 0 && <span className="absolute top-1 right-1 w-2.5 h-2.5 rounded-full" style={{ background: '#c2410c' }} />}
         </button>
         {students.slice(0, 6).map(([name]) => (
           <button key={name} onClick={() => onShowLibrary(name)} title={name} aria-label={name}
@@ -133,14 +143,27 @@ export default function Sidebar({ open, onToggle, myRooms, pinned, onOpenRoom, o
 
         {/* Students */}
         <SectionTitle icon={<svg viewBox="0 0 24 24" fill="var(--accent-fg)"><circle cx="9" cy="8" r="4" /><path d="M1.5 20c0-4.5 3.300-7 7.500-7s7.500 2.500 7.500 7z" /><g opacity=".5"><circle cx="17" cy="9" r="3" /><path d="M18 20c0-3-.8-5-2.200-6.700 3.700-.6 6.700 2 6.700 6.700z" /></g></svg>}>{t('Students')}</SectionTitle>
-        {students.length === 0 ? (
-          <button className="sb-empty" onClick={() => onShowLibrary()}>
+        {linked.map(s => (
+          <button key={s.id} onClick={() => onShowStudents(s.id)} className={row}>
+            <span className="w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-bold text-white shrink-0"
+              style={{ background: avatarColor(s.name) }}>
+              {s.name.trim()[0]?.toUpperCase()}
+            </span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-[13px] font-medium truncate" style={{ color: 'var(--t)' }}>{s.name}</span>
+              {!s.joined && <span className="block text-[11px] truncate" style={{ color: 'var(--t2)' }}>{t('Invite not accepted yet')}</span>}
+            </span>
+            {s.news > 0 && <span className="text-[11px] font-semibold px-1.5 rounded-full shrink-0" style={{ background: 'var(--accent-solid)', color: '#fff' }}>{s.news}</span>}
+          </button>
+        ))}
+        {students.length === 0 && linked.length > 0 ? null : students.length === 0 ? (
+          <button className="sb-empty" onClick={() => onShowStudents()}>
             <svg viewBox="0 0 64 44" aria-hidden>
               {[16, 33, 50].map((x, n) => (
                 <g key={x} className={`sb-face sb-f${n}`}><circle cx={x} cy="23" r="13" /><circle className="w" cx={x} cy="19.5" r="4.2" /><path className="w" d={`M${x - 7.5} 31.5c0-9 15-9 15 0z`} /></g>
               ))}
             </svg>
-            {t('Add a student’s name to a score to see them here')}
+            {t('Add a student to give homework')}
           </button>
         ) : students.map(([name, n]) => (
           <button key={name} onClick={() => onShowLibrary(name)} className={row}>
@@ -152,6 +175,9 @@ export default function Sidebar({ open, onToggle, myRooms, pinned, onOpenRoom, o
             <span className="text-[11px] tabular-nums shrink-0" style={{ color: 'var(--t3)' }}>{n}</span>
           </button>
         ))}
+        {(linked.length > 0 || students.length > 0) && (
+          <button onClick={() => onShowStudents()} className={`${row} text-[13px] font-medium`} style={{ color: 'var(--accent-fg)' }}>+ {t('Add a student')}</button>
+        )}
         {students.length > 0 && unassigned > 0 && (
           <button onClick={() => onShowLibrary('')} className={row}>
             <span className="w-7 h-7 rounded-full flex items-center justify-center text-[13px] shrink-0"

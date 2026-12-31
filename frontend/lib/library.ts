@@ -32,11 +32,11 @@ export function hasHostToken(roomId: string): boolean {
   try { return !!localStorage.getItem(HOST_PREFIX + roomId); } catch { return false; }
 }
 
-async function supabaseToken(): Promise<string | null> {
+export async function supabaseToken(): Promise<string | null> {
   try { const { data } = await supabase.auth.getSession(); return data.session?.access_token ?? null; } catch { return null; }
 }
 
-async function hostAuth(roomId: string) {
+export async function hostAuth(roomId: string) {
   let hostToken: string | null = null;
   try { hostToken = localStorage.getItem(HOST_PREFIX + roomId); } catch {}
   return { hostToken, supabaseToken: await supabaseToken() };

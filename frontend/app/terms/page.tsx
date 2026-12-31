@@ -18,7 +18,9 @@ export default function Terms() {
       <ul>
         <li>No harassment, hateful content, or anything unsafe for students.</li>
         <li>Do not try to get into rooms that are not shared with you, or to disrupt or overload the service.</li>
-        <li>Teachers are responsible for who they invite into their rooms.</li>
+        <li>Teachers are responsible for who they invite into their rooms and who they connect with as students. For a young
+          student, agree on it with a parent first.</li>
+        <li>Use homework and notes for music lessons only.</li>
       </ul>
 
       <h2>Recognition and AI</h2>
