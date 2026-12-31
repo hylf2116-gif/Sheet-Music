@@ -6,9 +6,24 @@ interface AccountUser { email?: string; user_metadata?: { full_name?: unknown } 
 
 const PHONE_AT = '@phone.uninomusic.com';
 
-/** "138 0013 8000", "+86…", "0086…" → digits with the country code; null if it isn't a phone number. */
-export function phoneDigits(input: string): string | null {
+/** Country codes offered next to the number. Any other country: type + and its code. */
+export type Dial = '86' | '1';
+export const DIALS: { code: Dial; label: string }[] = [
+  { code: '86', label: '🇨🇳 +86' },
+  { code: '1', label: '🇺🇸 +1' },
+];
+
+/** The likely country, from the clock of this device. */
+export function guessDial(): Dial {
+  try { return /^(America|US)\//.test(Intl.DateTimeFormat().resolvedOptions().timeZone) ? '1' : '86'; } catch { return '86'; }
+}
+
+/** "138 0013 8000", "+86…", "0086…" → digits with the country code; null if it isn't a phone number.
+ *  `dial` is the picked country; a code typed with + (or 00) wins over it. */
+export function phoneDigits(input: string, dial: Dial = '86'): string | null {
   const s = input.normalize('NFKC').replace(/[\s\-().]/g, '').replace(/^00/, '+');
+  const us = /^(?:\+1|1)?([2-9]\d{2}[2-9]\d{6})$/.exec(s);
+  if (/^\+1/.test(s) || (dial === '1' && !/^\+|^86/.test(s))) return us && `1${us[1]}`;
   if (/^1[3-9]\d{9}$/.test(s)) return `86${s}`;            // mainland China, as people write it
   if (/^(\+?86)1[3-9]\d{9}$/.test(s)) return s.replace('+', '');
   if (/^\+86/.test(s)) return null;
@@ -16,10 +31,10 @@ export function phoneDigits(input: string): string | null {
 }
 
 /** What was typed → the address to sign in with; null if it is neither a phone number nor an email. */
-export function loginEmail(input: string): string | null {
+export function loginEmail(input: string, dial?: Dial): string | null {
   const s = input.normalize('NFKC').trim();
   if (s.includes('@')) return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) ? s : null;
-  const digits = phoneDigits(s);
+  const digits = phoneDigits(s, dial);
   return digits && digits + PHONE_AT;
 }
 

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Glyph from './Glyph';
 import { supabase } from '../lib/supabase';
-import { loginEmail, phoneSignupOpen } from '../lib/account';
+import { DIALS, guessDial, loginEmail, phoneSignupOpen, type Dial } from '../lib/account';
 import { useT } from '../lib/i18n';
 
 type Tab = 'login' | 'signup';
@@ -30,6 +30,8 @@ function friendlyError(raw: string): string {
 export default function AuthModal({ onClose }: { onClose: () => void }) {
   const [tab, setTab] = useState<Tab>('login');
   const [account, setAccount] = useState(''); // phone number or email
+  const [dial, setDial] = useState<Dial>(guessDial);
+  const isEmail = /[a-z@]/i.test(account);   // no country code next to an email
   const [phoneOk, setPhoneOk] = useState(false);
   const [showPw, setShowPw] = useState(false);
   useEffect(() => { phoneSignupOpen().then(setPhoneOk); }, []);
@@ -43,8 +45,8 @@ export default function AuthModal({ onClose }: { onClose: () => void }) {
   function switchTab(k: Tab) { setTab(k); setError(''); setSuccess(''); }
 
   function emailTyped(): string | null {
-    const email = phoneOk || account.includes('@') ? loginEmail(account) : null;
-    if (!email) setError(phoneOk ? 'Enter a phone number or an email. Outside China, start the number with + and the country code.' : 'Please enter a valid email address.');
+    const email = phoneOk || account.includes('@') ? loginEmail(account, dial) : null;
+    if (!email) setError(phoneOk ? isEmail ? 'Please enter a valid email address.' : 'Check the number and the country code next to it. For other countries, start the number with + and the country code.' : 'Please enter a valid email address.');
     return email;
   }
 
@@ -134,9 +136,17 @@ export default function AuthModal({ onClose }: { onClose: () => void }) {
               <input type="text" placeholder={t('Your name')} value={name}
                 onChange={e => setName(e.target.value)} required autoFocus className={inputCls} />
             )}
-            <input type="text" inputMode={phoneOk ? 'text' : 'email'} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="username"
-              placeholder={phoneOk ? t('Phone number or email') : t('Email')} aria-label={phoneOk ? t('Phone number or email') : t('Email')} value={account}
-              onChange={e => setAccount(e.target.value)} required autoFocus={tab === 'login'} className={inputCls} />
+            <div className="flex gap-2">
+              {phoneOk && !isEmail && (
+                <select value={dial} onChange={e => { setDial(e.target.value as Dial); setError(''); }} aria-label={t('Country code')}
+                  className={`${inputCls} shrink-0 cursor-pointer`} style={{ width: 'auto', paddingLeft: 10, paddingRight: 6 }}>
+                  {DIALS.map(d => <option key={d.code} value={d.code}>{d.label}</option>)}
+                </select>
+              )}
+              <input type="text" inputMode={phoneOk ? 'text' : 'email'} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="username"
+                placeholder={phoneOk ? t('Phone number or email') : t('Email')} aria-label={phoneOk ? t('Phone number or email') : t('Email')} value={account}
+                onChange={e => setAccount(e.target.value)} required autoFocus={tab === 'login'} className={`${inputCls} min-w-0`} />
+            </div>
             <div className="relative">
               <input type={showPw ? 'text' : 'password'} placeholder={t('Password')} aria-label={t('Password')} value={password}
                 autoComplete={tab === 'login' ? 'current-password' : 'new-password'}
