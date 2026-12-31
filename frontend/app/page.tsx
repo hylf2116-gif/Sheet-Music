@@ -2055,77 +2055,39 @@ export default function Home() {
           {/* ── Main content ── */}
           <main className="relative z-10 flex flex-col items-center justify-center px-4 sm:px-6 pt-2 pb-16 text-center flex-1">
 
-            {/* Recent sessions — logged-in only */}
-            {user && (
-              <div className="mo-rise w-full max-w-[1072px] mb-5 p-5 sm:p-6 text-left" style={{ ['--i' as string]: 1, background: 'var(--modal-bg)', borderRadius: 'var(--r-xl)', boxShadow: 'var(--shadow-lg)' }}>
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-3">
-                    <h3 className="text-sm font-semibold text-gray-400 uppercase tracking-widest">{t('Recent')}</h3>
-                    <button onClick={() => openLibrary()} className="text-xs text-indigo-400 hover:text-indigo-300 transition-colors">
-                      {t('My Scores')} →
-                    </button>
+            {/* Recent sessions — logged-in only. One slim line, so the lesson cards below stay in view:
+                three lessons side by side on a computer, the latest one on a phone. */}
+            {user && recentSessions.length > 0 && (
+              <div className="mo-rise relative z-20 w-full max-w-[1072px] mb-4 text-left" style={{ ['--i' as string]: 1 }}>
+                <div className="flex items-center justify-between mb-2 px-1">
+                  <h3 className="text-xs font-semibold uppercase tracking-widest" style={{ color: 'var(--t2)' }}>{t('Recent')}</h3>
+                  <div className="flex items-center gap-4 text-xs" style={{ color: 'var(--accent-fg)' }}>
+                    {recentSessions.length > 1 && (
+                      <button onClick={() => setShowAllSessions(s => !s)} aria-expanded={showAllSessions}
+                        className={`py-1 hover:underline ${recentSessions.length <= 3 ? 'md:hidden' : ''}`}>
+                        {showAllSessions ? t('Show less') : t('See all {n} →', { n: recentSessions.length })}
+                      </button>
+                    )}
+                    <button onClick={() => openLibrary()} className="py-1 hover:underline">{t('My Scores')} →</button>
                   </div>
-                  {recentSessions.length > 5 && (
-                    <button
-                      onClick={() => setShowAllSessions(s => !s)}
-                      className="text-xs text-indigo-400 hover:text-indigo-300 transition-colors"
-                    >
-                      {showAllSessions ? t('Show less') : t('See all {n} →', { n: recentSessions.length })}
-                    </button>
-                  )}
                 </div>
-
-                {recentSessions.length === 0 ? (
-                  <div className="flex items-center gap-3 px-5 py-4" style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--r-lg)' }}>
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round"
-                      className="w-5 h-5 shrink-0" style={{ color: 'var(--t3)' }}>
-                      <path d="M9 18V5l12-2v13"/>
-                      <circle cx="6" cy="18" r="3"/>
-                      <circle cx="18" cy="16" r="3"/>
-                    </svg>
-                    <div>
-                      <p className="text-sm font-medium" style={{ color: 'var(--t2)' }}>{t('No recent sessions yet')}</p>
-                      <p className="text-xs mt-0.5" style={{ color: 'var(--t3)' }}>{t('Upload a score below to start your first session.')}</p>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex flex-col gap-2">
-                    {(showAllSessions ? recentSessions : recentSessions.slice(0, 5)).map(s => (
-                      <div key={s.id} className="flex items-center gap-1 pr-2 group unino-session-row" style={{ borderRadius: 'var(--r-lg)' }}>
-                      <button
-                        onClick={() => joinRoom(s.room_id)}
-                        className="flex-1 min-w-0 flex items-center gap-4 px-5 py-3.5 text-left"
-                      >
-                        <div className="w-9 h-9 flex items-center justify-center flex-shrink-0"
-                          style={{ borderRadius: 'var(--r-sm)', background: 'var(--accent-bg)', border: '1px solid rgba(var(--accent-rgb),0.2)' }}>
-                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round"
-                            className="w-4 h-4" style={{ color: 'var(--accent-fg)' }}>
-                            <path d="M9 18V5l12-2v13"/>
-                            <circle cx="6" cy="18" r="3"/>
-                            <circle cx="18" cy="16" r="3"/>
-                          </svg>
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium truncate u-text">{s.score_name}</p>
-                          <p className="text-xs text-gray-600 mt-0.5">{relativeTime(s.last_accessed, t)}</p>
-                        </div>
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}
-                          strokeLinecap="round" strokeLinejoin="round"
-                          className="w-4 h-4 text-gray-700 group-hover:text-gray-400 transition-colors flex-shrink-0">
-                          <path d="M9 18l6-6-6-6" />
-                        </svg>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                  {(showAllSessions ? recentSessions : recentSessions.slice(0, 3)).map((s, i) => (
+                    <div key={s.id} className={`${i > 0 && !showAllSessions ? 'hidden md:flex' : 'flex'} items-center min-w-0 pr-1.5 unino-session-row`}
+                      style={{ borderRadius: 'var(--r-lg)' }}>
+                      <button onClick={() => joinRoom(s.room_id)} title={s.score_name} className="flex-1 min-w-0 pl-4 pr-1 py-2.5 text-left">
+                        <span className="block text-sm font-medium truncate u-text">{s.score_name}</span>
+                        <span className="block text-xs mt-0.5" style={{ color: 'var(--t3)' }}>{relativeTime(s.last_accessed, t)}</span>
                       </button>
                       <RowMenu items={[
                         { label: t('Remove from Recent'), onClick: () => removeFromRecent(s) },
                         ...(iHostRoom(s.room_id) ? [{ label: t('Delete room for everyone'), danger: true, onClick: () => deleteRoomEverywhere(s.room_id, s.score_name) }] : []),
                       ]} />
-                      </div>
-                    ))}
-                  </div>
-                )}
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
-
 
             {/* Not signed in: the way back into the last lessons */}
             {!user && lastRooms.length > 0 && (
