@@ -485,6 +485,31 @@ app.post('/room/:roomId/meta', async (req, res) => {
 });
 
 // Delete a room for everyone (host only): annotations, chat, and the PDF if no other room uses it.
+// Moving a lesson from WeChat's browser to the phone's own one. The two do not share storage, so the
+// teacher's key travels behind a random code: valid once, for 15 minutes, kept in memory only.
+const MOVE_MS = 15 * 60 * 1000;
+const moves = new Map(); // code → { roomId, hostToken, name, until }
+const moveLimit = rateLimit(60, 60 * 60 * 1000, 'Too many tries. Try again in an hour.');
+
+app.post('/room/:roomId/move', moveLimit, (req, res) => {
+  const room = rooms[req.params.roomId];
+  const { hostToken, name } = req.body || {};
+  if (!room) return res.status(404).json({ error: 'Room not found' });
+  if (typeof hostToken !== 'string' || !room.hostTokenHash || !safeCompareHash(hashToken(hostToken), room.hostTokenHash)) return res.status(403).json({ error: 'Host only.' });
+  for (const [c, m] of moves) if (m.until < Date.now()) moves.delete(c);
+  const code = crypto.randomBytes(24).toString('hex');
+  moves.set(code, { roomId: req.params.roomId, hostToken, name: typeof name === 'string' ? name.slice(0, 20) : '', until: Date.now() + MOVE_MS });
+  res.json({ code });
+});
+
+app.post('/move/:code', moveLimit, (req, res) => {
+  const move = moves.get(req.params.code);
+  moves.delete(req.params.code);
+  if (!move || move.until < Date.now()) return res.status(404).json({ error: 'This link was already used.' });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ roomId: move.roomId, hostToken: move.hostToken, name: move.name });
+});
+
 app.post('/room/:roomId/delete', async (req, res) => {
   const roomId = req.params.roomId;
   const room = rooms[roomId];

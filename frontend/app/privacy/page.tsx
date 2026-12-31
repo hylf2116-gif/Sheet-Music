@@ -25,6 +25,8 @@ export default function Privacy() {
           play, and a random ID that keeps your
           own marks yours. These stay in your browser. Your browser also
           keeps scores you opened for up to a week, so they open faster next time.</li>
+        <li><b>Moving a lesson from WeChat to your browser</b>: our server holds your name and the key that makes you the
+          host for up to 15 minutes, until your browser picks them up.</li>
       </ul>
       <p>We do not show ads, sell data, or use tracking or advertising cookies. Audio from the tuner and live pitch
         is analysed on your device and is not recorded or sent.</p>

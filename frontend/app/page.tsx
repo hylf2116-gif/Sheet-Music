@@ -18,7 +18,7 @@ import { exportAnnotatedPDF, buildSuggestedFilename } from './exportAnnotatedPDF
 import ExportModal from './ExportModal';
 import LayersPopover, { type LayerOwner } from './LayersPopover';
 import NicknameModal from './NicknameModal';
-import { OpeningScreen, ConnectionNotice, BrowserTip, inWeChat, type Opening } from './Arrival';
+import { OpeningScreen, MoveScreen, ConnectionNotice, BrowserTip, inWeChat, type Opening } from './Arrival';
 import RaisedHandsPanel from './RaisedHandsPanel';
 import { upsertSession, fetchRecentSessions, deleteSession, type RecentSession } from '../lib/sessions';
 import { fetchMyRooms, hasHostToken, deleteRoomForEveryone, loadPinned, savePinned, type LibraryRoom } from '../lib/library';
@@ -445,6 +445,7 @@ export default function Home() {
   const [opening, setOpening] = useState<Opening | null>(null); // on the way into a room
   const [browserTip, setBrowserTip] = useState<'export' | 'mic' | 'upload' | null>(null); // WeChat only
   const [wechat, setWechat] = useState(false);
+  const [moving, setMoving] = useState<string | null>(null); // in WeChat, about to leave for the browser: the room
   // eslint-disable-next-line react-hooks/set-state-in-effect -- only known in the browser
   useEffect(() => { setWechat(inWeChat()); }, []);
   const [remoteMetronomeState, setRemoteMetronomeState] = useState<MetronomeState | null>(null);
@@ -1062,7 +1063,10 @@ export default function Home() {
 
     const params = new URLSearchParams(window.location.search);
     const rid = params.get('room');
-    if (rid) joinRoom(rid);
+    const move = params.get('move');
+    if (rid && move && inWeChat()) setMoving(rid);
+    else if (rid && move) arriveFromWeChat(rid, move);
+    else if (rid) joinRoom(rid);
     requestAnimationFrame(() => { delete document.documentElement.dataset.invite; }); // see layout.tsx
 
     socket.on('load-shapes', (existing: any[]) => {
@@ -1277,6 +1281,35 @@ export default function Home() {
     try { const s = localStorage.getItem('unino_nickname'); if (s) return s; } catch {}
     const firstName = ((user?.user_metadata?.full_name as string) || '').split(' ')[0] || '';
     return firstName || user?.email?.split('@')[0] || '';
+  }
+
+  // A lesson moves from WeChat to the phone's browser: this page is loaded anew with a one-time code
+  // in its address, because WeChat's “Open in browser” passes on nothing but the address.
+  async function moveToBrowser() {
+    if (!roomId) return;
+    try {
+      const hostToken = localStorage.getItem(`unino_host_${roomId}`);
+      const res = await fetch(backendUrl(`/room/${roomId}/move`), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hostToken, name: nickname }),
+      });
+      if (!res.ok) throw new Error();
+      const { code } = await res.json();
+      window.location.assign(`/?room=${roomId}&move=${code}`);
+    } catch { addToast(t('Could not reach Unino')); }
+  }
+  async function arriveFromWeChat(rid: string, code: string) {
+    let known = false;
+    try {
+      const res = await fetch(backendUrl(`/move/${encodeURIComponent(code)}`), { method: 'POST' });
+      if (res.ok) {
+        const m = await res.json();
+        localStorage.setItem(`unino_host_${m.roomId}`, m.hostToken);
+        if (m.name) localStorage.setItem('unino_nickname', m.name);
+        localStorage.setItem('unino_guide_done', '1');
+        known = true;
+      } else known = !!localStorage.getItem(`unino_host_${rid}`); // the page was opened a second time
+    } catch {}
+    joinRoom(rid, undefined, known);
   }
 
   // resume = back to a lesson this person was just in: straight in, under the same name
@@ -1912,6 +1945,8 @@ export default function Home() {
     }
   }
 
+  if (moving) return <MoveScreen onStay={() => window.location.replace(`/?room=${moving}`)} />;
+
   if (stage === 'home' && opening) {
     return (
       <OpeningScreen opening={opening}
@@ -2136,7 +2171,7 @@ export default function Home() {
                 {uploadError && <p role="alert" ref={showError} className="mo-shake w-full -mt-2 text-sm text-center" style={{ color: '#c81e2b' }}>{t(uploadError)}</p>}
                 {wechat && (
                   <button onClick={() => setBrowserTip('upload')} className="self-center -mt-2 text-[13px] underline underline-offset-4" style={{ color: 'var(--t2)' }}>
-                    {t('Can’t choose a file in WeChat?')}
+                    {t('Easier in your browser than in WeChat')}
                   </button>
                 )}
                 <button onClick={openPracticeRoom} className="self-center -mt-2 text-[13px] font-medium underline-offset-4 hover:underline" style={{ color: 'var(--accent-fg)' }}>
@@ -2686,6 +2721,15 @@ export default function Home() {
             onSyncOut={msg => { if (roomIdRef.current) socket.emit('playback-sync', { roomId: roomIdRef.current, ...msg, at: serverNow() }); }} />
         </div>
         </>
+      )}
+
+      {/* In WeChat, switching to a chat closes this page: offer the phone's own browser */}
+      {isHost && wechat && roomId && (
+        <button onClick={moveToBrowser} className="cp-glass q-fade flex items-center gap-1.5 text-xs font-semibold px-3.5 py-2 rounded-full"
+          style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', zIndex: 30, color: 'var(--accent-fg)',
+            top: isNarrow ? 'calc(130px + env(safe-area-inset-top))' : 62 }}>
+          {t('Continue in your browser')} ↗
+        </button>
       )}
 
       {/* Follow the teacher (students only) */}

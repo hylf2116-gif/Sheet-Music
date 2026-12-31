@@ -97,6 +97,30 @@ export function ConnectionNotice({ socket }: { socket: Socket }) {
   );
 }
 
+/** In WeChat, on the way to the phone's own browser. WeChat only lets people out through its ··· menu. */
+export function MoveScreen({ onStay }: { onStay: () => void }) {
+  const t = useT();
+  return (
+    <div style={{ minHeight: '100dvh', position: 'relative', isolation: 'isolate', color: 'var(--page-ink)', padding: 24, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 18, textAlign: 'center' }}>
+      <MovingBackground />
+      <svg aria-hidden viewBox="0 0 90 120" width="90" height="120" fill="none" stroke="var(--pop)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"
+        className="animate-bounce" style={{ position: 'absolute', top: 14, right: 22, zIndex: 1 }}>
+        <path d="M12 112C54 98 74 62 74 12M58 28 74 10l12 20" />
+      </svg>
+      <div style={{ position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18 }}>
+      <LogoMark size={110} alive />
+      <h1 style={{ fontSize: 21, fontWeight: 700 }}>{t('Continue in your browser')}</h1>
+      <ol style={{ fontSize: 17, lineHeight: 2, textAlign: 'left', paddingLeft: 22, listStyle: 'decimal' }}>
+        <li>{t('Tap ··· at the top right of WeChat')}</li>
+        <li>{t('Choose “Open in browser”')}</li>
+      </ol>
+      <p style={{ fontSize: 14, color: 'var(--t2)' }}>{t('Your lesson opens there by itself.')}</p>
+      <button onClick={onStay} style={quietButton}>{t('Stay in WeChat')}</button>
+      </div>
+    </div>
+  );
+}
+
 /** How to leave WeChat's browser for the phone's own one. */
 export function BrowserTip({ reason, isHost, onClose }: { reason: 'export' | 'mic' | 'upload'; isHost: boolean; onClose: () => void }) {
   const t = useT();
@@ -106,7 +130,7 @@ export function BrowserTip({ reason, isHost, onClose }: { reason: 'export' | 'mi
       <div role="dialog" aria-modal="true" className="unino-modal w-full max-w-sm rounded-2xl p-6 shadow-2xl"
         style={{ backgroundColor: 'var(--modal-bg)', border: '1px solid var(--border-md)', color: 'var(--t)' }}>
         <h2 style={{ fontSize: 17, fontWeight: 600, marginBottom: 8 }}>
-          {reason === 'upload' ? t('Upload from your browser') : reason === 'export' ? t('WeChat can’t save this file') : t('WeChat can’t use the microphone here')}
+          {reason === 'upload' ? t('Open Unino in your browser') : reason === 'export' ? t('WeChat can’t save this file') : t('WeChat can’t use the microphone here')}
         </h2>
         <ol style={{ fontSize: 15, lineHeight: 1.9, paddingLeft: 20, listStyle: 'decimal', marginBottom: 12 }}>
           <li>{t('Tap ··· at the top right of WeChat')}</li>
