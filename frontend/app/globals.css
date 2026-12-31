@@ -513,8 +513,8 @@ html[data-invite] body::after {
   isolation: isolate;
   color: var(--cp-ink);
   background: var(--cp-glass);
-  -webkit-backdrop-filter: blur(16px) saturate(125%);
-  backdrop-filter: blur(16px) saturate(125%);
+  -webkit-backdrop-filter: blur(16px) saturate(200%) brightness(1.05);
+  backdrop-filter: blur(16px) saturate(200%) brightness(1.05);
   box-shadow: inset 0 1.5px 0 var(--cp-rim), inset 0 0 0 0.5px var(--cp-rim), 0 0 0 0.5px var(--cp-hair), 0 16px 40px -18px var(--cp-shade), 0 1px 2px var(--cp-shade);
 }
 .cp-glass::before {
@@ -840,7 +840,7 @@ button:not(:disabled, .cp-btn, .cp-chip):active, label[data-tour]:active { scale
 .in-art .s { stroke: var(--ia); stroke-width: 1; } .in-art .bl { stroke: var(--ib); stroke-width: 1.8; } .in-art .bl.t { stroke-width: 2.6; } .in-art .al { stroke: var(--ia); stroke-width: 3; } .in-art .k { stroke: var(--ia); stroke-width: 1; stroke-linecap: butt; } .in-art .kb { stroke: var(--ia); stroke-width: 2.8; stroke-linecap: butt; }
 
 :root { --accent: #3a55c4; --accent-hover: #5269cb; --accent-rgb: 58, 85, 196; --accent-soft-rgb: 172, 184, 230; --accent-solid: #3a55c4; --accent-fg: #acb8e6; --accent-bg: rgba(58, 85, 196, 0.22); --accent-wash: rgba(58, 85, 196, 0.10); --pop: #ffc233; --pop-ink: #33270a; --cp-live: #ffc233; --cp-ink: #f3eee6; --logo-1: #12246a; --logo-2: #091235; --logo-3: #3a55c4; --page-1: #0f1324; --page-2: #101736; --page-3: #1d264d; --page-4: #262014; --page-ink: #f6f4ef; --pop-head: #ffc233; --room-bg: #141412; }
-[data-theme="light"] { --accent: #12246a; --accent-hover: #0f1e57; --accent-rgb: 18, 36, 106; --accent-fg: #12246a; --accent-bg: rgba(18, 36, 106, 0.08); --cp-live: #816219; --cp-ink: #0e1b51; --page-1: #fafbfe; --page-2: #f3f5fb; --page-3: #e5e9f7; --page-4: #fff4da; --page-ink: #12246a; --pop-head: #b18623; --room-bg: #f5f5f7; }
+[data-theme="light"] { --accent: #12246a; --accent-hover: #0f1e57; --accent-rgb: 18, 36, 106; --accent-fg: #12246a; --accent-bg: rgba(18, 36, 106, 0.08); --cp-live: #89681b; --cp-ink: #0e1b51; --page-1: #fafbfe; --page-2: #f3f5fb; --page-3: #e5e9f7; --page-4: #fff4da; --page-ink: #12246a; --pop-head: #b18623; --room-bg: #f5f5f7; }
 /* The main colour as text needs its light version on dark surfaces */
 [data-theme="dark"] .text-indigo-600 { color: var(--accent-fg); }
 
@@ -848,3 +848,5 @@ button:not(:disabled, .cp-btn, .cp-chip):active, label[data-tour]:active { scale
    Only in the room (data-stage is set by page.tsx); the home page keeps its clear colours. */
 [data-stage="room"][data-theme="light"] { --app-bg: #f3efe5; --sidebar-bg: #eee9dd; --modal-bg: #fbf8f1; --panel-bg: #f8f5ec; --t: #2a2825; --t2: #5d5a53; --t3: #79756b; --t4: #bbb5a8; --cp-glass: rgba(252, 248, 239, 0.42); --cp-glass-strong: rgba(251, 247, 238, 0.88); --cp-rim: rgba(255, 253, 247, 0.85); --room-bg: #ebe6da; }
 [data-stage="room"][data-theme="dark"] { --app-bg: #24221f; --sidebar-bg: #2a2825; --modal-bg: #2e2c28; --panel-bg: #2a2825; --t: #ebe6db; --t3: #a09b91; --t4: #6d6961; --cp-glass: rgba(48, 45, 40, 0.78); --cp-glass-strong: rgba(64, 60, 53, 0.93); --room-bg: #24221f; }
+[data-stage="room"] .cp-glass { -webkit-backdrop-filter: blur(16px) saturate(125%); backdrop-filter: blur(16px) saturate(125%); }
+

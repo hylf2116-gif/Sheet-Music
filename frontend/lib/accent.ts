@@ -43,7 +43,7 @@ const W = '#ffffff', B = '#000000';
 export function themeVars(a: Accent, dark: boolean): Record<string, string> {
   // The highlight as text on white: darkened until it is readable
   let popText = a.pop;
-  while (1.05 / (luminance(popText) + 0.05) < 5.5) popText = mix(popText, B, 0.94);
+  while (1.05 / (luminance(popText) + 0.05) < 4.8) popText = mix(popText, B, 0.94);
   // The same for a big headline, which may stay closer to the real colour
   let popHead = a.pop;
   while (!dark && 1.05 / (luminance(popHead) + 0.05) < 3.3) popHead = mix(popHead, B, 0.96);
