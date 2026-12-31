@@ -707,7 +707,7 @@ export default function Toolbar(p: ToolbarProps) {
         {/* Row 1: home, room status, share */}
         <div className="flex items-center gap-1 px-2" style={{ height: 48 }}>
           <button onClick={p.onGoHome} aria-label={t('Home')} className={`${iconBtn} text-indigo-600`}>
-            <LogoMark size={24} />
+            <LogoMark size={32} />
           </button>
           {p.nickname && (
             <button onClick={p.onRename} title={t('Change name')}
@@ -783,7 +783,7 @@ export default function Toolbar(p: ToolbarProps) {
             ? { top: 'calc(8px + env(safe-area-inset-top))', left: 'calc(8px + env(safe-area-inset-left))', right: 'calc(8px + env(safe-area-inset-right))' }
             : { top: 'calc(10px + env(safe-area-inset-top))', left: 'calc(12px + env(safe-area-inset-left))', right: 'calc(12px + env(safe-area-inset-right))' }}>
           <button onClick={p.onGoHome} title={t('Home')} aria-label={t('Home')} className="cp-btn h-9 rounded-full gap-2 pl-1.5 pr-3">
-            <LogoMark size={22} />{!p.compact && <span className="cp-serif text-[16px] tracking-tight" style={{ color: 'var(--cp-ink)' }}>Unino</span>}
+            <LogoMark size={30} />{!p.compact && <span className="cp-serif text-[16px] tracking-tight" style={{ color: 'var(--cp-ink)' }}>Unino</span>}
           </button>
           {!p.compact && <span className="flex-1" />}
           {p.compact && <span className="flex-1" />}
@@ -890,7 +890,7 @@ export default function Toolbar(p: ToolbarProps) {
           <div className="flex items-center gap-0.5 px-3 min-w-0 overflow-x-auto no-scrollbar" style={{ flex: '1 1 0' }}>
             <button onClick={p.onGoHome}
               className="flex items-center gap-2 pl-1 pr-3 h-9 rounded-lg text-gray-800 hover:bg-black/[0.04] transition-colors shrink-0">
-              <LogoMark size={22} />
+              <LogoMark size={30} />
               <span className="text-sm font-semibold tracking-tight text-indigo-600">Unino</span>
             </button>
 
@@ -1018,7 +1018,7 @@ export default function Toolbar(p: ToolbarProps) {
       <button onClick={p.onGoHome}
         className="flex items-center gap-2.5 px-4 h-14 shrink-0 text-gray-800 hover:bg-black/[0.03] transition-colors"
         style={{ borderBottom: '1px solid rgba(0,0,0,0.06)' }}>
-        <LogoMark size={22} />
+        <LogoMark size={30} />
         <span className="text-sm font-semibold tracking-tight text-indigo-600">Unino</span>
       </button>
 

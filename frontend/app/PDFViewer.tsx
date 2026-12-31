@@ -1459,7 +1459,7 @@ export default function PDFViewer({
 
   if (pageMetas.length === 0) {
     return (
-      <div className="flex items-center justify-center h-full bg-[#f5f5f7] text-gray-400">
+      <div className="flex items-center justify-center h-full bg-[var(--room-bg)] text-gray-400">
         <div className="flex flex-col items-center gap-3">
           {loadState.failed ? (
             <>
@@ -1487,7 +1487,7 @@ export default function PDFViewer({
   }
 
   return (
-    <div ref={containerRef} className="overflow-auto h-full bg-[#f5f5f7] py-4 sm:py-8 px-2 sm:px-4"
+    <div ref={containerRef} className="overflow-auto h-full bg-[var(--room-bg)] py-4 sm:py-8 px-2 sm:px-4"
       style={{ ['--z' as string]: zoom, touchAction: 'pan-x pan-y' } as React.CSSProperties}>
       {/* Pages: wider than the screen when zoomed in, and still centered when smaller */}
       <div className="flex flex-col items-center gap-4 sm:gap-8" style={{ width: 'max-content', minWidth: '100%' }}>

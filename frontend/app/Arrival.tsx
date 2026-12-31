@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import type { Socket } from 'socket.io-client';
 import { useT } from '../lib/i18n';
 import { LogoMark } from './Logo';
+import { MovingBackground } from './HomeHero';
 import { NotesLoader } from './Motion';
 
 export type Opening = { rid: string; atPage?: number; status: 'loading' | 'slow' | 'missing' | 'failed' };
@@ -27,9 +28,10 @@ export function OpeningScreen({ opening, onRetry, onHome }: { opening: Opening; 
   return (
     <div role="status" style={{
       minHeight: '100dvh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-      gap: 18, padding: 24, textAlign: 'center', background: 'var(--app-bg)', color: 'var(--t)',
+      gap: 18, padding: 24, textAlign: 'center', position: 'relative', isolation: 'isolate', color: 'var(--page-ink)',
     }}>
-      <LogoMark size={64} draw />
+      <MovingBackground />
+      <LogoMark size={150} draw alive />
       {waiting ? (
         <>
           <NotesLoader size={84} />
@@ -47,7 +49,7 @@ export function OpeningScreen({ opening, onRetry, onHome }: { opening: Opening; 
           </p>
           <div style={{ display: 'flex', gap: 10 }}>
             <button onClick={onHome} style={quietButton}>{t('Back to home')}</button>
-            {status === 'failed' && <button onClick={onRetry} style={button}>{t('Try again')}</button>}
+            {status === 'failed' && <button onClick={onRetry} style={{ ...button, background: 'var(--pop)', color: 'var(--pop-ink)' }}>{t('Try again')}</button>}
           </div>
         </>
       )}

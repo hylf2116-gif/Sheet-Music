@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono, Fraunces } from "next/font/google";
+import { Geist, Geist_Mono, Fraunces, Mrs_Saint_Delafield } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import { LangProvider } from "../lib/i18n";
 
@@ -14,6 +15,12 @@ const fraunces = Fraunces({
   subsets: ["latin"],
   weight: ["500"],
 });
+
+// The slogan: handwriting for English, a Song typeface for Chinese. The Chinese file is Noto Serif SC
+// (SIL OFL 1.1) with only the characters 同一份乐谱起标注欢迎回来, so changed words need a new file.
+const penLatin = Mrs_Saint_Delafield({ variable: "--font-pen", subsets: ["latin"], weight: "400" });
+
+const songZh = localFont({ variable: "--font-song", src: "./fonts/song-slogan.woff2", weight: "700", preload: false });
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
@@ -43,7 +50,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#17130f",
+  themeColor: "#071238",
 };
 
 export default function RootLayout({
@@ -55,7 +62,7 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${geistSans.variable} ${geistMono.variable} ${fraunces.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${fraunces.variable} ${penLatin.variable} ${songZh.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col"><script dangerouslySetInnerHTML={{ __html: INVITE_SCRIPT }} /><LangProvider>{children}</LangProvider></body>
     </html>

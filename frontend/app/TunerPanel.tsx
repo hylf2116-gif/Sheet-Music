@@ -217,7 +217,7 @@ export default function TunerPanel({ reading, error, instrument, a4Ref, onInstru
               style={{
                 fontSize: 11, padding: '3px 9px', borderRadius: 6, border: '1px solid',
                 borderColor: a4Ref === hz ? 'var(--color-indigo-400)' : 'rgba(255,255,255,0.1)',
-                background: a4Ref === hz ? 'rgba(127,163,214,0.18)' : 'transparent',
+                background: a4Ref === hz ? 'rgba(var(--accent-soft-rgb),0.18)' : 'transparent',
                 color: a4Ref === hz ? 'var(--color-indigo-400)' : 'rgba(255,255,255,0.45)',
                 cursor: 'pointer', transition: 'all 0.1s',
               }}
@@ -240,7 +240,7 @@ export default function TunerPanel({ reading, error, instrument, a4Ref, onInstru
                   style={{
                     fontSize: 12, fontWeight: 600, padding: '5px 12px', borderRadius: 8, border: '1px solid',
                     borderColor: isPlaying ? 'var(--color-indigo-400)' : 'rgba(255,255,255,0.12)',
-                    background: isPlaying ? 'rgba(127,163,214,0.2)' : 'rgba(255,255,255,0.04)',
+                    background: isPlaying ? 'rgba(var(--accent-soft-rgb),0.2)' : 'rgba(255,255,255,0.04)',
                     color: isPlaying ? 'var(--color-indigo-400)' : '#94a3b8',
                     cursor: 'pointer', transition: 'all 0.15s',
                   }}

@@ -25,11 +25,23 @@ function avatarColor(name: string) {
   return AVATAR_COLORS[h % AVATAR_COLORS.length];
 }
 
-function SectionTitle({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
+function SectionTitle({ children, icon }: { children: React.ReactNode; icon: React.ReactNode }) {
+  return <div className="sb-title">{icon}<span>{children}</span></div>;
+}
+
+const STAR = 'M12 2.5l2.9 6.100 6.600.9-4.800 4.700 1.2 6.700L12 17.700l-5.9 3.2 1.2-6.700L2.5 9.5l6.600-.9z';
+
+// The moving foot of the bar: two waves and a staff that flow, with notes hopping on the staff
+function Foot() {
+  const wave = (y: number, a: number) => `M0 ${y}C40 ${y - a} 80 ${y - a} 120 ${y}S200 ${y + a} 240 ${y}S320 ${y - a} 360 ${y}S440 ${y + a} 480 ${y}`;
   return (
-    <div className="flex items-center justify-between px-4 pt-5 pb-1.5">
-      <span className="text-[10px] font-semibold uppercase tracking-[0.12em]" style={{ color: 'var(--t3)' }}>{children}</span>
-      {action}
+    <div className="sb-foot" aria-hidden>
+      <svg className="sb-w sb-w1" viewBox="0 0 480 150" preserveAspectRatio="none"><path d={`${wave(34, 26)}V150H0Z`} /></svg>
+      <svg className="sb-w sb-w2" viewBox="0 0 480 150" preserveAspectRatio="none"><path d={`${wave(58, 20)}V150H0Z`} /></svg>
+      <svg className="sb-w sb-w3" viewBox="0 0 480 150" preserveAspectRatio="none"><path d={[0, 1, 2, 3, 4].map(n => wave(78 + n * 7, 12)).join('')} /></svg>
+      {[0, 1, 2].map(n => (
+        <svg key={n} className="sb-note" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13" fill="none" stroke="currentColor" strokeWidth="2.2" /><circle cx="6" cy="18" r="3.2" fill="currentColor" /><circle cx="17" cy="16" r="3.2" fill="currentColor" /></svg>
+      ))}
     </div>
   );
 }
@@ -48,13 +60,13 @@ export default function Sidebar({ open, onToggle, myRooms, pinned, onOpenRoom, o
   }, [myRooms]);
   const unassigned = myRooms.filter(r => !r.studentTag).length;
 
-  const row = 'w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left transition-colors hover:bg-[var(--surface)]';
+  const row = 'w-full flex items-center gap-2.5 px-2.5 py-2 text-left sb-row';
 
   // Collapsed: a slim rail of icons
   if (!open) {
     return (
-      <nav className="unino-sidebar relative flex-shrink-0 flex flex-col items-center gap-1 py-3 z-10"
-        style={{ width: 56, backgroundColor: 'var(--sidebar-bg)', borderRight: '1px solid var(--sidebar-border)' }}>
+      <nav className="unino-sidebar sb sb-slim flex-shrink-0 flex flex-col items-center gap-1 py-3">
+        <Foot />
         <button onClick={onToggle} title={t('Expand sidebar')} aria-label={t('Expand sidebar')}
           className="w-9 h-9 rounded-lg flex items-center justify-center hover:bg-[var(--surface)]" style={{ color: 'var(--t3)' }}>
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M5 2l5 5-5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -79,31 +91,36 @@ export default function Sidebar({ open, onToggle, myRooms, pinned, onOpenRoom, o
   }
 
   return (
-    <nav className="unino-sidebar relative flex-shrink-0 flex flex-col z-10"
-      style={{ width: 240, backgroundColor: 'var(--sidebar-bg)', borderRight: '1px solid var(--sidebar-border)' }}>
-      <div className="flex items-center justify-between px-3 pt-3">
-        <span className="text-xs font-semibold px-1.5" style={{ color: 'var(--t2)' }}>{t('Teaching')}</span>
+    <nav className="unino-sidebar sb flex-shrink-0 flex flex-col">
+      <Foot />
+      <div className="sb-in flex items-center justify-between px-3 pt-4">
+        <span className="sb-head"><i /><i /><i />{t('Teaching')}</span>
         <button onClick={onToggle} title={t('Collapse sidebar')} aria-label={t('Collapse sidebar')}
           className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-[var(--surface)]" style={{ color: 'var(--t3)' }}>
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M9 2L4 7l5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </button>
       </div>
 
-      <div className="px-3 pt-3">
+      <div className="sb-in px-3 pt-3">
         <button onClick={onNewSession} disabled={uploading}
-          className="w-full flex items-center justify-center gap-2 h-10 rounded-xl text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 transition-colors shadow-sm">
+          className="sb-new w-full flex items-center justify-center gap-2 h-11 rounded-xl text-sm font-semibold disabled:opacity-50">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
           {uploading ? t('Uploading…') : t('New lesson')}
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-2 pb-4">
+      <div className="sb-in flex-1 overflow-y-auto px-3 pb-4">
         {/* Pinned */}
-        <SectionTitle>{t('Pinned')}</SectionTitle>
+        <SectionTitle icon={<svg viewBox="0 0 24 24"><path d={STAR} fill="var(--pop)" /></svg>}>{t('Pinned')}</SectionTitle>
         {pinnedRooms.length === 0 ? (
-          <p className="px-2.5 pb-1 text-[11.5px] leading-snug" style={{ color: 'var(--t3)' }}>
-            {t('Pin the scores you use every week. Tap the star in My Scores.')}
-          </p>
+          <button className="sb-empty" onClick={() => onShowLibrary()}>
+            <svg viewBox="0 0 64 44" aria-hidden>
+              <g className="sb-page"><rect x="8" y="6" width="28" height="36" rx="4" transform="rotate(-9 22 24)" /></g>
+              <g className="sb-page sb-p2"><rect x="20" y="4" width="28" height="36" rx="4" transform="rotate(5 34 22)" /><path d="M26 14h17M26 18h17M25.5 25h17M25.5 29h11" transform="rotate(5 34 22)" /></g>
+              <path className="sb-star" d={STAR} transform="translate(39 20) scale(.95)" />
+            </svg>
+            {t('Tap the star on a score to pin it here')}
+          </button>
         ) : pinnedRooms.map(r => (
           <button key={r.roomId} onClick={() => onOpenRoom(r.roomId)} className={row} title={r.scoreName}>
             <span className="text-amber-500 shrink-0"><Glyph name="starFill" size={14} /></span>
@@ -115,11 +132,16 @@ export default function Sidebar({ open, onToggle, myRooms, pinned, onOpenRoom, o
         ))}
 
         {/* Students */}
-        <SectionTitle>{t('Students')}</SectionTitle>
+        <SectionTitle icon={<svg viewBox="0 0 24 24" fill="var(--accent-fg)"><circle cx="9" cy="8" r="4" /><path d="M1.5 20c0-4.5 3.300-7 7.500-7s7.500 2.500 7.500 7z" /><g opacity=".5"><circle cx="17" cy="9" r="3" /><path d="M18 20c0-3-.8-5-2.200-6.700 3.700-.6 6.700 2 6.700 6.700z" /></g></svg>}>{t('Students')}</SectionTitle>
         {students.length === 0 ? (
-          <p className="px-2.5 pb-1 text-[11.5px] leading-snug" style={{ color: 'var(--t3)' }}>
-            {t('Tag a score with a student’s name in My Scores to see them here.')}
-          </p>
+          <button className="sb-empty" onClick={() => onShowLibrary()}>
+            <svg viewBox="0 0 64 44" aria-hidden>
+              {[16, 33, 50].map((x, n) => (
+                <g key={x} className={`sb-face sb-f${n}`}><circle cx={x} cy="23" r="13" /><circle className="w" cx={x} cy="19.5" r="4.2" /><path className="w" d={`M${x - 7.5} 31.5c0-9 15-9 15 0z`} /></g>
+              ))}
+            </svg>
+            {t('Add a student’s name to a score to see them here')}
+          </button>
         ) : students.map(([name, n]) => (
           <button key={name} onClick={() => onShowLibrary(name)} className={row}>
             <span className="w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-bold text-white shrink-0"
@@ -141,13 +163,13 @@ export default function Sidebar({ open, onToggle, myRooms, pinned, onOpenRoom, o
       </div>
 
       {/* Library */}
-      <div className="px-3 py-3" style={{ borderTop: '1px solid var(--sidebar-border)' }}>
-        <button onClick={() => onShowLibrary()} className={`${row} justify-between`}>
+      <div className="sb-in px-3 pb-4 pt-2">
+        <button onClick={() => onShowLibrary()} className="sb-lib">
           <span className="flex items-center gap-2.5">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--t2)' }}><path d="M4 19.5V5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z" /><path d="M8 7h6" /></svg>
-            <span className="text-[13px] font-medium" style={{ color: 'var(--t)' }}>{t('My Scores')}</span>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><path d="M4 19.5V5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z" /><path d="M8 7h6" /></svg>
+            <span className="text-[13px] font-medium">{t('My Scores')}</span>
           </span>
-          <span className="text-[11px] tabular-nums px-1.5 py-0.5 rounded-md" style={{ color: 'var(--t3)', background: 'var(--surface)' }}>{myRooms.length}</span>
+          <span className="text-[11px] tabular-nums px-1.5 py-0.5 rounded-md">{myRooms.length}</span>
         </button>
       </div>
     </nav>

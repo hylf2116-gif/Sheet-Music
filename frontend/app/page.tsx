@@ -37,13 +37,14 @@ import TunerPanel from './TunerPanel';
 import PitchTrace, { type RemotePitchEntry } from './PitchTrace';
 import { usePitch } from '../hooks/usePitch';
 import type { InstrumentKey } from '../lib/pitch';
+import { savedInstrument } from '../lib/instruments';
 import SymbolPopover, { SYMBOL_SIZE_FACTOR, DEFAULT_SYMBOL_EM, makeSymbolAnnotation, isSymbolId, type SymbolSize } from './SymbolPalette';
 import type { SymbolId } from './symbols';
 import { usePhone, useNarrow } from './useMediaQuery';
 import OMRPanel, { type OmrState, type OmrPrefs, type OmrMeasure, DEFAULT_OMR_PREFS } from './OMRPanel';
 import { useT, type TFunc } from '../lib/i18n';
 import { LogoMark } from './Logo';
-import { DriftingNotes, PenStroke } from './Motion';
+import HomeHero, { MovingBackground, ScoreCredit } from './HomeHero';
 import PlaybackBar from './PlaybackBar';
 import FirstTimeGuide from './FirstTimeGuide';
 import { uid } from '../lib/uid';
@@ -602,6 +603,12 @@ export default function Home() {
   });
 
   // Single shared mic stream — active only when tuner or live pitch is open
+  // Entering a room, the tuner is set to the instrument chosen in Settings
+  useEffect(() => {
+    const mine = stage === 'room' ? savedInstrument() : null;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the saved choice is only known in the browser
+    if (mine) setPitchInstrument(mine.tuner);
+  }, [stage]);
   const { reading: pitchReading, error: pitchError } = usePitch(
     stage === 'room' && (tunerOpen || pitchLiveOpen),
     pitchInstrument,
@@ -814,6 +821,9 @@ export default function Home() {
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  // On a phone the open bar covers the page, so it starts closed
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the screen size is only known in the browser
+  useEffect(() => { if (window.innerWidth < 768) setSidebarOpen(false); }, []);
   const userMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -1808,7 +1818,7 @@ export default function Home() {
       user?.email?.split('@')[0];
 
     return (
-      <div className="unino-page min-h-screen flex" style={{ backgroundColor: 'var(--app-bg)', color: 'var(--t)' }}>
+      <div className="unino-page uh-page min-h-screen flex" style={{ color: 'var(--t)' }}>
         {(user || myRooms.length > 0) && (
           <Sidebar
             open={sidebarOpen}
@@ -1821,18 +1831,18 @@ export default function Home() {
             uploading={loading}
           />
         )}
+        {sidebarOpen && <div className="sb-veil" onClick={() => setSidebarOpen(false)} />}
         <input ref={sidebarUploadRef} type="file" accept=".pdf" onChange={handleUpload} className="hidden" disabled={loading} />
 
         <div className="relative flex-1 flex flex-col overflow-hidden">
-          {/* ambient glow */}
-          <div className="absolute top-[-200px] left-1/2 -translate-x-1/2 w-[700px] h-[400px] rounded-full blur-[100px] pointer-events-none unino-glow" />
-
-          <DriftingNotes />
-
-          {/* ── Header ── */}
-          <header className="relative z-20 px-10 py-6 flex items-center justify-between">
+          <MovingBackground mark />
+          <HomeHero
+            title={user ? (displayName ? t('Welcome back, {name}', { name: displayName }) : t('Welcome back')) : t('Annotate Music')}
+            highlight={user ? undefined : t('Together')}
+            header={
+          <header className="uh-head">
             <div className="flex items-center gap-2.5">
-              <LogoMark size={30} draw />
+              <LogoMark size={40} draw alive />
               <span className="text-lg font-bold tracking-tight">Unino</span>
             </div>
 
@@ -1894,42 +1904,18 @@ export default function Home() {
             )}
             </div>
           </header>
+            }
+          />
 
           {/* ── Main content ── */}
-          <main className="relative z-10 flex flex-col items-center justify-center px-6 pt-8 pb-32 text-center flex-1">
-            {/* Hero — logged out only */}
-            {!user && (
-              <>
-                <div className="mo-rise inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-sm mb-8"
-                  style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--t2)' }}>
-                  <span className="w-2 h-2 bg-green-400 rounded-full animate-pulse" />
-                  {t('Real-time sheet music collaboration')}
-                </div>
-                <h1 className="mo-rise relative text-6xl font-bold mb-6 leading-tight" style={{ ['--i' as string]: 1 }}>
-                  <span className="unino-hero-gradient bg-gradient-to-b from-white to-gray-500 bg-clip-text text-transparent">
-                    {t('Annotate music.')}<br />{t('Together.')}
-                  </span>
-                  <PenStroke />
-                </h1>
-                <p className="mo-rise text-gray-400 text-xl mb-16 max-w-lg" style={{ ['--i' as string]: 2 }}>
-                  {t('Upload your score, share a link, and annotate in real time — with anyone.')}
-                </p>
-              </>
-            )}
-
-            {/* Welcome — logged in only */}
-            {user && (
-              <div className="mo-rise mb-10 text-left w-full max-w-2xl">
-                <h2 className="text-3xl font-bold mb-1.5">
-                  {displayName ? t('Welcome back, {name}', { name: displayName }) : t('Welcome back')}
-                </h2>
-                <p className="text-sm" style={{ color: 'var(--t2)' }}>{t('Ready to collaborate?')}</p>
-              </div>
+          <main className="relative z-10 flex flex-col items-center justify-center px-4 sm:px-6 pt-2 pb-16 text-center flex-1">
+            {uploadError && (
+              <p role="alert" className="mo-shake text-sm mb-5 px-4 py-2.5 rounded-xl" style={{ color: '#c81e2b', background: '#fff' }}>{t(uploadError)}</p>
             )}
 
             {/* Recent sessions — logged-in only */}
             {user && (
-              <div className="mo-rise w-full max-w-2xl mb-10 text-left" style={{ ['--i' as string]: 1 }}>
+              <div className="mo-rise w-full max-w-[1072px] mb-5 p-5 sm:p-6 text-left" style={{ ['--i' as string]: 1, background: 'var(--modal-bg)', borderRadius: 'var(--r-xl)', boxShadow: 'var(--shadow-lg)' }}>
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-3">
                     <h3 className="text-sm font-semibold text-gray-400 uppercase tracking-widest">{t('Recent')}</h3>
@@ -2000,9 +1986,9 @@ export default function Home() {
 
 
             {/* Action cards — always shown */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 w-full max-w-2xl" style={{ maxWidth: 672 }}>
-              <div className="mo-rise mo-card p-8 flex flex-col items-start gap-5 text-left"
-                style={{ ['--i' as string]: 3, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--r-xl)' }}>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 w-full max-w-[1072px]">
+              <div className="mo-rise mo-card p-6 sm:p-8 flex flex-col items-start gap-5 text-left"
+                style={{ ['--i' as string]: 3, background: 'var(--modal-bg)', boxShadow: 'var(--shadow-sm)', border: '1px solid var(--border)', borderRadius: 'var(--r-xl)' }}>
                 <div className="mo-icon w-14 h-14 flex items-center justify-center"
                   style={{ borderRadius: 'var(--r-lg)', background: 'var(--accent-bg)', border: '1px solid rgba(var(--accent-rgb),0.2)' }}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round"
@@ -2022,15 +2008,12 @@ export default function Home() {
                   {loading ? t('Uploading…') : t('+ Upload Score')}
                   <input type="file" accept=".pdf" onChange={handleUpload} className="hidden" disabled={loading} />
                 </label>
-                {uploadError && (
-                  <p role="alert" className="mo-shake text-sm" style={{ color: '#ef4444', marginTop: -8 }}>{t(uploadError)}</p>
-                )}
               </div>
 
-              <div className="mo-rise mo-card p-8 flex flex-col items-start gap-5 text-left"
-                style={{ ['--i' as string]: 4, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--r-xl)' }}>
+              <div className="mo-rise mo-card p-6 sm:p-8 flex flex-col items-start gap-5 text-left"
+                style={{ ['--i' as string]: 4, background: 'var(--modal-bg)', boxShadow: 'var(--shadow-sm)', border: '1px solid var(--border)', borderRadius: 'var(--r-xl)' }}>
                 <div className="mo-icon w-14 h-14 flex items-center justify-center"
-                  style={{ borderRadius: 'var(--r-lg)', background: 'rgba(232,160,76,0.16)', border: '1px solid rgba(232,160,76,0.35)' }}>
+                  style={{ borderRadius: 'var(--r-lg)', background: 'color-mix(in srgb, var(--pop) 18%, transparent)', border: '1px solid color-mix(in srgb, var(--pop) 45%, transparent)' }}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round"
                     className="w-6 h-6" style={{ color: 'var(--cp-live)' }}>
                     <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
@@ -2061,16 +2044,7 @@ export default function Home() {
                 </div>
               </div>
             </div>
-            {/* IMSLP section — below the main cards */}
-            <div className="mo-rise" style={{ ['--i' as string]: 5, marginTop: 12, width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-              <div style={{ width: '100%', maxWidth: 672 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-                  <div style={{ flex: 1, height: 1, background: 'var(--divider)' }} />
-                  <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--t3)', textTransform: 'uppercase', letterSpacing: '0.08em', whiteSpace: 'nowrap' }}>
-                    {t('or search / import from IMSLP')}
-                  </span>
-                  <div style={{ flex: 1, height: 1, background: 'var(--divider)' }} />
-                </div>
+            <div className="mo-rise w-full max-w-[1072px] mt-5" style={{ ['--i' as string]: 5 }}>
                 <IMSLPPanel
                   clientId={myClientId}
                   colorMode={newRoomColorMode}
@@ -2078,18 +2052,16 @@ export default function Home() {
                   onImportSuccess={handleIMSLPImport}
                   onUploadPdf={() => sidebarUploadRef.current?.click()}
                 />
-              </div>
             </div>
           </main>
 
-          {!user && (
-            <footer className="relative z-10 text-center text-sm pb-8" style={{ color: 'var(--t3)' }}>
-              {t('Built for musicians')}
-              <div className="text-xs mt-1" style={{ color: 'var(--t3)', opacity: 0.6 }}>
-                {t('Musical notation glyphs:')} <a href="/licenses/Bravura-LICENSE.txt" target="_blank" rel="noopener" style={{ color: 'inherit', textDecoration: 'underline' }}>Bravura</a> &amp; <a href="/licenses/STIXTwo-LICENSE.txt" target="_blank" rel="noopener" style={{ color: 'inherit', textDecoration: 'underline' }}>STIX Two</a> (SIL OFL 1.1)
-              </div>
-            </footer>
-          )}
+          <footer className="relative z-10 text-center text-sm px-6 pb-8" style={{ color: 'var(--page-ink)' }}>
+            {t('Built for musicians')}
+            <div className="text-xs mt-1" style={{ opacity: 0.75 }}>
+              {t('Musical notation glyphs:')} <a href="/licenses/Bravura-LICENSE.txt" target="_blank" rel="noopener" style={{ color: 'inherit', textDecoration: 'underline' }}>Bravura</a> &amp; <a href="/licenses/STIXTwo-LICENSE.txt" target="_blank" rel="noopener" style={{ color: 'inherit', textDecoration: 'underline' }}>STIX Two</a> (SIL OFL 1.1)<br />
+              <ScoreCredit />
+            </div>
+          </footer>
         </div>
 
         {showAuthModal && <AuthModal onClose={() => setShowAuthModal(false)} />}

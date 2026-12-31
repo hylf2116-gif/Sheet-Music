@@ -20,7 +20,8 @@ export default function Privacy() {
         <li><b>Demo clips</b> a teacher records (video or audio) and attaches to a mark.</li>
         <li><b>Accounts</b> (optional): if you sign in, your email address and a list of your recent rooms, kept by our
           sign-in provider Supabase.</li>
-        <li><b>On your device only</b>: settings such as theme, language, colour and zoom, and a random ID that keeps your
+        <li><b>On your device only</b>: settings such as theme, language, colour, zoom and the instrument you
+          play, and a random ID that keeps your
           own marks yours. These stay in your browser. Your browser also
           keeps scores you opened for up to a week, so they open faster next time.</li>
       </ul>

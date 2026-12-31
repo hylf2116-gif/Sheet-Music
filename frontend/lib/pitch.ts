@@ -3,6 +3,11 @@
 export const INSTRUMENTS = {
   cello:  { label: 'Cello',  minFreq: 60,   maxFreq: 1050, strings: [{ note: 'C2', freq: 65.41 }, { note: 'G2', freq: 98.00 }, { note: 'D3', freq: 146.83 }, { note: 'A3', freq: 220.00 }] },
   violin: { label: 'Violin', minFreq: 185,  maxFreq: 3300, strings: [{ note: 'G3', freq: 196.00 }, { note: 'D4', freq: 293.66 }, { note: 'A4', freq: 440.00 }, { note: 'E5', freq: 659.25 }] },
+  viola:  { label: 'Viola',  minFreq: 120,  maxFreq: 2200, strings: [{ note: 'C3', freq: 130.81 }, { note: 'G3', freq: 196.00 }, { note: 'D4', freq: 293.66 }, { note: 'A4', freq: 440.00 }] },
+  bass:   { label: 'Double bass', minFreq: 38, maxFreq: 520, strings: [{ note: 'E1', freq: 41.20 }, { note: 'A1', freq: 55.00 }, { note: 'D2', freq: 73.42 }, { note: 'G2', freq: 98.00 }] },
+  guitar: { label: 'Guitar', minFreq: 75,   maxFreq: 1200, strings: [{ note: 'E2', freq: 82.41 }, { note: 'A2', freq: 110.00 }, { note: 'D3', freq: 146.83 }, { note: 'G3', freq: 196.00 }, { note: 'B3', freq: 246.94 }, { note: 'E4', freq: 329.63 }] },
+  pipa:   { label: 'Pipa',   minFreq: 100,  maxFreq: 1400, strings: [{ note: 'A2', freq: 110.00 }, { note: 'D3', freq: 146.83 }, { note: 'E3', freq: 164.81 }, { note: 'A3', freq: 220.00 }] },
+  flute:  { label: 'Flute',  minFreq: 240,  maxFreq: 2500, strings: [] as { note: string; freq: number }[] },
   erhu:   { label: 'Erhu',   minFreq: 280,  maxFreq: 2050, strings: [{ note: 'D4', freq: 293.66 }, { note: 'A4', freq: 440.00 }] },
   voice:  { label: 'Voice',  minFreq: 75,   maxFreq: 1100, strings: [] as { note: string; freq: number }[] },
   custom: { label: 'Custom', minFreq: 50,   maxFreq: 2050, strings: [] as { note: string; freq: number }[] },

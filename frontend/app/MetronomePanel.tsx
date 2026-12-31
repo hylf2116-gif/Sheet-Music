@@ -715,12 +715,12 @@ export default function MetronomePanel({ isHost, remoteState, onUpdate, onClose 
         {isHost && (
           <button onClick={togglePlay}
             className="w-8 h-8 rounded-lg flex items-center justify-center text-sm"
-            style={{ background: isPlaying ? 'rgba(239,68,68,0.15)' : 'rgba(127,163,214,0.2)', color: isPlaying ? '#f87171' : 'var(--color-indigo-300)' }}>
+            style={{ background: isPlaying ? 'rgba(239,68,68,0.15)' : 'rgba(var(--accent-soft-rgb),0.2)', color: isPlaying ? '#f87171' : 'var(--color-indigo-300)' }}>
             {isPlaying ? <Glyph name="stop" /> : <Glyph name="play" />}
           </button>
         )}
         <div className="w-2 h-2 rounded-full transition-all duration-75"
-          style={{ background: flash ? 'var(--color-indigo-400)' : 'rgba(127,163,214,0.2)', boxShadow: flash ? '0 0 6px var(--color-indigo-400)' : 'none' }} />
+          style={{ background: flash ? 'var(--color-indigo-400)' : 'rgba(var(--accent-soft-rgb),0.2)', boxShadow: flash ? '0 0 6px var(--color-indigo-400)' : 'none' }} />
         <div className="w-px h-5 bg-white/10" />
         <button onClick={() => setMinimized(false)} className="text-gray-500 hover:text-white transition-colors">
           <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2}><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></svg>
@@ -750,7 +750,7 @@ export default function MetronomePanel({ isHost, remoteState, onUpdate, onClose 
       {/* Beat-1 flash overlay */}
       {showFlash && panelFlash && (
         <div className="absolute inset-0 pointer-events-none z-10 rounded-2xl"
-          style={{ background: 'rgba(127,163,214,0.1)', transition: 'opacity 0.06s' }} />
+          style={{ background: 'rgba(var(--accent-soft-rgb),0.1)', transition: 'opacity 0.06s' }} />
       )}
 
       {/* Header — drag to move */}
@@ -761,7 +761,7 @@ export default function MetronomePanel({ isHost, remoteState, onUpdate, onClose 
           <span className="text-sm font-semibold text-white tracking-wide">{t('Metronome')}</span>
           {!isHost && (
             <span className="text-xs px-1.5 py-0.5 rounded shrink-0"
-              style={{ background: 'rgba(127,163,214,0.15)', color: 'var(--color-indigo-300)' }}>⟳ {t('Synced')}</span>
+              style={{ background: 'rgba(var(--accent-soft-rgb),0.15)', color: 'var(--color-indigo-300)' }}>⟳ {t('Synced')}</span>
           )}
           {timerRemaining && (
             <span className="text-xs font-mono tabular-nums shrink-0" style={{ color: '#f59e0b' }}><Glyph name="timer" size={12} /> {timerRemaining}</span>
@@ -814,9 +814,9 @@ export default function MetronomePanel({ isHost, remoteState, onUpdate, onClose 
                     borderRadius: '50%',
                     background: currentBeat === i && isPlaying
                       ? i === 0 ? '#f59e0b' : 'var(--color-indigo-400)'
-                      : i === 0 ? 'rgba(245,158,11,0.25)' : 'rgba(127,163,214,0.15)',
+                      : i === 0 ? 'rgba(245,158,11,0.25)' : 'rgba(var(--accent-soft-rgb),0.15)',
                     boxShadow: currentBeat === i && isPlaying
-                      ? i === 0 ? '0 0 10px rgba(245,158,11,0.6)' : '0 0 8px rgba(127,163,214,0.5)'
+                      ? i === 0 ? '0 0 10px rgba(245,158,11,0.6)' : '0 0 8px rgba(var(--accent-soft-rgb),0.5)'
                       : 'none',
                     transition: 'all 0.04s',
                   }} />
@@ -830,7 +830,7 @@ export default function MetronomePanel({ isHost, remoteState, onUpdate, onClose 
               </span>
               <span className="text-lg text-gray-600"> / {beatsPerBar}</span>
             </div>
-            <span className="text-xs italic" style={{ color: 'rgba(127,163,214,0.7)' }}>{tempoMarking}</span>
+            <span className="text-xs italic" style={{ color: 'rgba(var(--accent-soft-rgb),0.7)' }}>{tempoMarking}</span>
           </div>
         </div>
 
@@ -934,9 +934,9 @@ export default function MetronomePanel({ isHost, remoteState, onUpdate, onClose 
           <button onClick={togglePlay} disabled={!isHost}
             className="flex-1 h-10 rounded-xl font-semibold text-sm transition-all disabled:opacity-40 select-none"
             style={{
-              background: isPlaying ? 'rgba(239,68,68,0.15)' : 'rgba(127,163,214,0.2)',
+              background: isPlaying ? 'rgba(239,68,68,0.15)' : 'rgba(var(--accent-soft-rgb),0.2)',
               color: isPlaying ? '#f87171' : 'var(--color-indigo-300)',
-              border: isPlaying ? '1px solid rgba(239,68,68,0.3)' : '1px solid rgba(127,163,214,0.3)',
+              border: isPlaying ? '1px solid rgba(239,68,68,0.3)' : '1px solid rgba(var(--accent-soft-rgb),0.3)',
             }}>
             {isPlaying ? <><Glyph name="stop" size={14} /> {t('Stop')}</> : <><Glyph name="play" size={14} /> {t('Start')}</>}
           </button>

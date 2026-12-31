@@ -7,6 +7,7 @@ import { deleteSession, type RecentSession } from '../lib/sessions';
 import { useT, type TFunc } from '../lib/i18n';
 import LanguagePicker from './LanguagePicker';
 import AccentPicker from './AccentPicker';
+import InstrumentPicker from './InstrumentPicker';
 import CleanScoreToggle from './CleanScoreToggle';
 
 export type PanelTab = 'profile' | 'sessions' | 'settings';
@@ -244,6 +245,12 @@ function SettingsTab({ theme, onThemeChange, onSignOut }: {
         <LanguagePicker />
       </div>
 
+      {/* Instrument */}
+      <div>
+        <p className="text-xs font-medium text-gray-400 mb-2.5">{t('My instrument')}</p>
+        <InstrumentPicker />
+      </div>
+
       {/* Theme */}
       <div>
         <p className="text-xs font-medium text-gray-400 mb-2.5">{t('Theme')}</p>
@@ -265,7 +272,7 @@ function SettingsTab({ theme, onThemeChange, onSignOut }: {
       {/* Theme colour */}
       <div>
         <p className="text-xs font-medium text-gray-400 mb-2.5">{t('Theme colour')}</p>
-        <AccentPicker columns={8} />
+        <AccentPicker />
         <div className="mt-4"><CleanScoreToggle /></div>
       </div>
 

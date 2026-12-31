@@ -8,6 +8,8 @@ import type { ScoreModel } from './musicxml';
 import { buildPerformance, type Performance, type PerfNote } from './performance';
 
 // 'auto' picks a sound for each part from its name / clef (a cello part plays as cello).
+import { savedInstrument } from './instruments';
+
 export type Instrument = 'auto' | 'piano' | 'cello' | 'violin' | 'flute' | 'clarinet' | 'trumpet';
 export type Sound = 'piano' | 'cello' | 'violin' | 'flute' | 'clarinet' | 'trumpet';
 /** Every sound the player has, in the order the mixer lists them. */
@@ -29,6 +31,9 @@ export function soundForPart(score: ScoreModel, part: number): Sound {
   if (/cello|violoncel|\bvc\.?\b|\bvlc|contrabass|double bass|kontrabass|bass(o|e)?\b|continuo|bassoon|fagot|fagott|basson|viola da gamba|gamb|tuba|trombone|大提琴|低音|巴松|大管|长号/.test(name)) return 'cello';
   if (/violin|violon\b|viola|\bvln|\bvla|fiddle|erhu|soprano|alto|tenor|小提琴|中提琴|二胡|胡琴/.test(name)) return 'violin';
   const info = score.partInfo?.[part];
+  // One unnamed line: the sound of the instrument this person plays (Settings)
+  const mine = (score.parts?.length ?? 1) <= 1 && (!name || /^voice\b/.test(name)) && (info?.staves ?? 1) < 2 ? savedInstrument() : null;
+  if (mine) return mine.sound;
   // "Voice": a single melody line (the AI reader's name for it) — a string sound by clef
   if (/^voice\b/.test(name)) return info?.clef === 'F' ? 'cello' : 'violin';
   if (info) {

@@ -1,70 +1,94 @@
-// Theme colour ("accent"): the colour of buttons, highlights and selections across the app.
-// The app's code uses Tailwind's indigo-* classes and var(--accent); choosing a theme colour
-// redefines those variables on <html>, so every screen follows without code changes.
+// Themes: a deep main colour plus a contrasting highlight ("pop"). The app's code uses Tailwind's
+// indigo-* classes and var(--accent) for the main colour, amber-* and var(--pop) for the highlight;
+// choosing a theme redefines those variables on <html>, so every screen follows without code changes.
 
 export interface Accent {
   id: string;
-  name: string;     // English; translated with t()
-  // shades 50, 100, 200, 300, 400, 500, 600, 700, 800, 900
-  s: [string, string, string, string, string, string, string, string, string, string];
-  // Dark mode versions of shades 500 and 600, for a colour too deep to stand out on black
-  dark?: [string, string];
-  // Tints the room's near-black ink (light mode)
-  ink?: string;
+  name: string;    // English; translated with t()
+  main: string;    // deep: buttons, headlines, the home page
+  bright: string;  // livelier: the page gradient, and buttons in dark mode (white text must be readable)
+  pop: string;     // highlight: raised hands, progress, the main call to action
 }
 
-// The first one is Unino's own theme and the default: deep blue with brass. globals.css holds the same
-// values, so the page has the right colours before this file runs. Keep the two in step.
+// The first one is the default. globals.css holds the values computed from it, so the page has the
+// right colours before this file runs. Keep the two in step.
 export const ACCENTS: Accent[] = [
-  { id: 'brass', name: 'Deep blue & brass', s: ['#f2f5fa', '#e3eaf4', '#c6d4e8', '#a3bada', '#7fa3d6', '#1c3a6b', '#1c3a6b', '#17305a', '#132849', '#0e1e38'], dark: ['#3f68ab', '#3f68ab'], ink: '#142a4e' },
-  { id: 'indigo', name: 'Indigo', s: ['#eef2ff', '#e0e7ff', '#c7d2fe', '#a5b4fc', '#818cf8', '#6366f1', '#4f46e5', '#4338ca', '#3730a3', '#312e81'] },
-  { id: 'ocean', name: 'Ocean', s: ['#eff6ff', '#dbeafe', '#bfdbfe', '#93c5fd', '#60a5fa', '#3b82f6', '#2563eb', '#1d4ed8', '#1e40af', '#1e3a8a'] },
-  { id: 'sky', name: 'Sky', s: ['#f0f9ff', '#e0f2fe', '#bae6fd', '#7dd3fc', '#38bdf8', '#0ea5e9', '#0284c7', '#0369a1', '#075985', '#0c4a6e'] },
-  { id: 'teal', name: 'Teal', s: ['#f0fdfa', '#ccfbf1', '#99f6e4', '#5eead4', '#2dd4bf', '#14b8a6', '#0d9488', '#0f766e', '#115e59', '#134e4a'] },
-  { id: 'jade', name: 'Jade', s: ['#ecfdf5', '#d1fae5', '#a7f3d0', '#6ee7b7', '#34d399', '#10b981', '#059669', '#047857', '#065f46', '#064e3b'] },
-  { id: 'bamboo', name: 'Bamboo', s: ['#f4f8ec', '#e5efd3', '#cbe0a8', '#a9cb76', '#88b44d', '#6b9a33', '#557d27', '#436222', '#384f20', '#2f431e'] },
-  { id: 'honey', name: 'Honey', s: ['#fffbeb', '#fef3c7', '#fde68a', '#fcd34d', '#fbbf24', '#f59e0b', '#d97706', '#b45309', '#92400e', '#78350f'] },
-  { id: 'sandalwood', name: 'Sandalwood', s: ['#faf6f1', '#f1e8dc', '#e2cdb3', '#cfad86', '#bb8d5e', '#a87444', '#8c5d36', '#714a2e', '#5d3e29', '#4e3525'] },
-  { id: 'coral', name: 'Coral', s: ['#fff7ed', '#ffedd5', '#fed7aa', '#fdba74', '#fb923c', '#f97316', '#ea580c', '#c2410c', '#9a3412', '#7c2d12'] },
-  { id: 'vermilion', name: 'Vermilion', s: ['#fef2f2', '#fee2e2', '#fecaca', '#fca5a5', '#f87171', '#ef4444', '#dc2626', '#b91c1c', '#991b1b', '#7f1d1d'] },
-  { id: 'rose', name: 'Rose', s: ['#fff1f2', '#ffe4e6', '#fecdd3', '#fda4af', '#fb7185', '#f43f5e', '#e11d48', '#be123c', '#9f1239', '#881337'] },
-  { id: 'peony', name: 'Peony', s: ['#fdf2f8', '#fce7f3', '#fbcfe8', '#f9a8d4', '#f472b6', '#ec4899', '#db2777', '#be185d', '#9d174d', '#831843'] },
-  { id: 'plum', name: 'Plum', s: ['#faf5ff', '#f3e8ff', '#e9d5ff', '#d8b4fe', '#c084fc', '#a855f7', '#9333ea', '#7e22ce', '#6b21a8', '#581c87'] },
-  { id: 'lavender', name: 'Lavender', s: ['#f5f3ff', '#ede9fe', '#ddd6fe', '#c4b5fd', '#a78bfa', '#8b5cf6', '#7c3aed', '#6d28d9', '#5b21b6', '#4c1d95'] },
-  { id: 'ink', name: 'Ink', s: ['#f8fafc', '#f1f5f9', '#e2e8f0', '#cbd5e1', '#94a3b8', '#64748b', '#475569', '#334155', '#1e293b', '#0f172a'] },
+  { id: 'midnight', name: 'Midnight & gold', main: '#12246a', bright: '#3a55c4', pop: '#ffc233' },
+  { id: 'mono', name: 'Black & white', main: '#111111', bright: '#4d4d4d', pop: '#c4c4c4' },
+  { id: 'blackgold', name: 'Black & gold', main: '#17140f', bright: '#5e5036', pop: '#d4af62' },
+  { id: 'navy', name: 'Navy & champagne', main: '#14233c', bright: '#3d587f', pop: '#dcc08a' },
+  { id: 'emerald', name: 'Emerald & gold', main: '#0f3b2e', bright: '#2a6b55', pop: '#cfae62' },
+  { id: 'bordeaux', name: 'Bordeaux & champagne', main: '#4a1220', bright: '#84384a', pop: '#dcbf95' },
+  { id: 'espresso', name: 'Espresso & cream', main: '#33241b', bright: '#735541', pop: '#d8bd94' },
+  { id: 'graphite', name: 'Graphite & silver', main: '#2a2e34', bright: '#5b636e', pop: '#b9c2cc' },
+  { id: 'inkteal', name: 'Ink teal & brass', main: '#12363c', bright: '#356870', pop: '#d9b778' },
+  { id: 'aubergine', name: 'Aubergine & rose gold', main: '#2e1a33', bright: '#674a70', pop: '#dba996' },
+  { id: 'mistblue', name: 'Mist blue & silver', main: '#27415c', bright: '#50749a', pop: '#bccbd9' },
+  { id: 'sage', name: 'Sage & linen', main: '#35443a', bright: '#617666', pop: '#d6c59c' },
 ];
 
-const STEPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900];
 const KEY = 'unino_accent';
 
-function rgba(hex: string, a: number) {
-  const n = parseInt(hex.slice(1), 16);
-  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+const channels = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+/** k = 1 gives a, k = 0 gives b */
+const mix = (a: string, b: string, k: number) =>
+  '#' + channels(a).map((v, i) => Math.round(v * k + channels(b)[i] * (1 - k)).toString(16).padStart(2, '0')).join('');
+const luminance = (hex: string) => {
+  const [r, g, b] = channels(hex).map(c => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const W = '#ffffff', B = '#000000';
+
+/** All CSS variables of a theme. */
+export function themeVars(a: Accent, dark: boolean): Record<string, string> {
+  // The highlight as text on white: darkened until it is readable
+  let popText = a.pop;
+  while (1.05 / (luminance(popText) + 0.05) < 4.8) popText = mix(popText, B, 0.94);
+  // The same for a big headline, which may stay closer to the real colour
+  let popHead = a.pop;
+  while (!dark && 1.05 / (luminance(popHead) + 0.05) < 3.3) popHead = mix(popHead, B, 0.96);
+  const solid = dark ? a.bright : a.main;
+  const soft = mix(a.bright, W, 0.42);
+  const v: Record<string, string> = {
+    '--color-indigo-50': mix(a.bright, W, 0.05), '--color-indigo-100': mix(a.bright, W, 0.11), '--color-indigo-200': mix(a.bright, W, 0.24),
+    '--color-indigo-300': soft, '--color-indigo-400': mix(a.bright, W, 0.62), '--color-indigo-500': solid, '--color-indigo-600': solid,
+    '--color-indigo-700': mix(a.main, B, 0.82), '--color-indigo-800': mix(a.main, B, 0.68), '--color-indigo-900': mix(a.main, B, 0.52),
+    '--color-amber-50': mix(a.pop, W, 0.12), '--color-amber-100': mix(a.pop, W, 0.3), '--color-amber-200': mix(a.pop, W, 0.5),
+    '--color-amber-300': mix(a.pop, W, 0.78), '--color-amber-400': a.pop, '--color-amber-500': mix(a.pop, B, 0.9),
+    '--color-amber-600': popText, '--color-amber-700': mix(popText, B, 0.8),
+    '--accent': solid, '--accent-hover': dark ? mix(a.bright, W, 0.88) : mix(a.main, B, 0.82),
+    '--accent-rgb': channels(solid).join(', '), '--accent-soft-rgb': channels(soft).join(', '),
+    '--accent-solid': a.bright,
+    '--accent-fg': dark ? soft : a.main,
+    '--accent-bg': `rgba(${channels(solid).join(', ')}, ${dark ? 0.22 : 0.08})`,
+    '--accent-wash': `rgba(${channels(a.bright).join(', ')}, 0.10)`,
+    '--pop': a.pop, '--pop-ink': mix(a.pop, B, 0.2),
+    '--cp-live': dark ? a.pop : popText,
+    '--cp-ink': dark ? '#f3eee6' : mix(a.main, B, 0.76),
+    '--logo-1': a.main, '--logo-2': mix(a.main, B, 0.5), '--logo-3': a.bright,
+    // The home page: almost white with a breath of the theme, or almost black in dark mode
+    '--page-1': dark ? mix(a.main, '#0e0e10', 0.22) : mix(a.bright, W, 0.025),
+    '--page-2': dark ? mix(a.main, '#0e0e10', 0.42) : mix(a.bright, W, 0.06),
+    '--page-3': dark ? mix(a.bright, '#0e0e10', 0.34) : mix(a.bright, W, 0.13),
+    '--page-4': dark ? mix(a.pop, '#0e0e10', 0.1) : mix(a.pop, W, 0.18),
+    '--pop-head': popHead,
+    '--page-ink': dark ? '#f6f4ef' : a.main,
+  };
+  return v;
 }
 
 export function applyAccent(id: string) {
   const a = ACCENTS.find(x => x.id === id) ?? ACCENTS[0];
-  const st = document.documentElement.style;
-  const dark = document.documentElement.getAttribute('data-theme') === 'dark';
-  const s = [...a.s];
-  if (dark && a.dark) { s[5] = a.dark[0]; s[6] = a.dark[1]; }
-  s.forEach((hex, i) => st.setProperty(`--color-indigo-${STEPS[i]}`, hex));
-  const n = parseInt(s[5].slice(1), 16);
-  st.setProperty('--accent-rgb', `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`);
-  // Selected buttons on the always-dark tuner and metronome panels
-  st.setProperty('--accent-solid', a.dark ? a.dark[0] : a.s[5]);
-  if (a.ink && !dark) st.setProperty('--cp-ink', a.ink); else st.removeProperty('--cp-ink');
-  st.setProperty('--accent', s[5]);
-  st.setProperty('--accent-hover', a.dark ? (dark ? '#4d78bf' : a.s[7]) : s[6]);
-  st.setProperty('--accent-fg', dark ? a.s[3] : a.s[6]);
-  st.setProperty('--accent-bg', rgba(s[5], dark ? 0.2 : 0.09));
-  // A soft wash of the colour behind the app, so the page carries the theme too.
-  st.setProperty('--accent-wash', rgba(a.s[4], dark ? 0.10 : 0.12));
-  document.documentElement.setAttribute('data-accent', a.id);
+  const root = document.documentElement;
+  const vars = themeVars(a, root.getAttribute('data-theme') === 'dark');
+  for (const k in vars) root.style.setProperty(k, vars[k]);
+  root.setAttribute('data-accent', a.id);
 }
 
+/** The chosen theme; choices from the old single-colour list fall back to the default. */
 export function savedAccent(): string {
-  try { return localStorage.getItem(KEY) || ACCENTS[0].id; } catch { return ACCENTS[0].id; }
+  try { const id = localStorage.getItem(KEY); if (ACCENTS.some(a => a.id === id)) return id!; } catch {}
+  return ACCENTS[0].id;
 }
 
 export function setAccent(id: string) {

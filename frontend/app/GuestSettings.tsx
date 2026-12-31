@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useT } from '../lib/i18n';
 import LanguagePicker from './LanguagePicker';
 import AccentPicker from './AccentPicker';
+import InstrumentPicker from './InstrumentPicker';
 import CleanScoreToggle from './CleanScoreToggle';
 
 // Settings for visitors who are not signed in (signed-in users use Account → Settings).
@@ -32,11 +33,13 @@ export default function GuestSettings() {
         </svg>
       </button>
       {open && (
-        <div className="absolute right-0 top-full mt-2 z-50 rounded-2xl shadow-xl p-3 text-left"
-          style={{ width: 240, maxHeight: 'calc(100dvh - 90px)', overflowY: 'auto', overscrollBehavior: 'contain', background: 'var(--modal-bg)', border: '1px solid var(--border-md)' }}>
+        <div className="fixed right-4 top-[72px] sm:absolute sm:right-0 sm:top-full sm:mt-2 z-50 rounded-2xl shadow-xl p-3 text-left"
+          style={{ width: 'min(320px, calc(100vw - 32px))', maxHeight: 'calc(100dvh - 90px)', overflowY: 'auto', overscrollBehavior: 'contain', background: 'var(--modal-bg)', border: '1px solid var(--border-md)' }}>
           <p className="text-sm font-semibold mb-3" style={{ color: 'var(--t)' }}>{t('Settings')}</p>
           <p className="text-xs font-medium mb-2" style={{ color: 'var(--t3)' }}>{t('Language')}</p>
           <LanguagePicker />
+          <p className="text-xs font-medium mt-4 mb-2" style={{ color: 'var(--t3)' }}>{t('My instrument')}</p>
+          <InstrumentPicker />
           <p className="text-xs font-medium mt-4 mb-2" style={{ color: 'var(--t3)' }}>{t('Theme colour')}</p>
           <AccentPicker />
           <div className="mt-4"><CleanScoreToggle /></div>

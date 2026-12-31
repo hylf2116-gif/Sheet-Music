@@ -53,7 +53,7 @@ function Preview({ mode, active }: { mode: ColorMode; active: boolean }) {
       ))}
       {mode === 'assigned'
         // crown: the host decides
-        ? <path d="M50 19l1.5-8 3.5 3.5 3-5 3 5 3.5-3.5L66 19z" transform="translate(-4 0)" fill="#f59e0b" />
+        ? <path d="M50 19l1.5-8 3.5 3.5 3-5 3 5 3.5-3.5L66 19z" transform="translate(-4 0)" fill="var(--pop)" />
         // brush: everyone decides
         : <g transform="translate(57 15)"><path d="M-4 5l7-9a1.8 1.8 0 0 1 2.6 2.4L-1.5 7z" fill="var(--color-indigo-500)" /><circle cx="-4.5" cy="6" r="2" fill="var(--color-indigo-500)" /></g>}
     </svg>
@@ -85,7 +85,7 @@ export default function ColorModePicker({ value, onChange, compact = false }: {
               }}>
               {!compact && <Preview mode={o.value} active={active} />}
               <span className={`${compact ? 'text-[11px]' : 'text-xs'} font-semibold leading-tight text-center`}
-                style={{ color: active ? 'var(--color-indigo-500)' : 'var(--t2)' }}>
+                style={{ color: active ? 'var(--accent-fg)' : 'var(--t2)' }}>
                 {t(o.title)}
               </span>
             </button>

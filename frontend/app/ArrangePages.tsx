@@ -256,7 +256,7 @@ function PlayOrderTab({ numPages, playOrder, onSet, t }: {
       {parsed.order && (
         <div className="flex flex-wrap gap-1.5">
           {parsed.order.map((p, i) => (
-            <span key={i} className="text-xs font-semibold px-2 py-1 rounded-md" style={{ background: 'rgba(var(--accent-rgb),0.12)', color: 'var(--color-indigo-500)' }}>{p + 1}</span>
+            <span key={i} className="text-xs font-semibold px-2 py-1 rounded-md" style={{ background: 'rgba(var(--accent-rgb),0.12)', color: 'var(--accent-fg)' }}>{p + 1}</span>
           ))}
         </div>
       )}

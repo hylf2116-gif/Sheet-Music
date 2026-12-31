@@ -17,15 +17,6 @@ export function NotesLoader({ size = 64, still = false }: { size?: number; /** o
   );
 }
 
-/** A red pen stroke that draws itself under a word, like a teacher's mark. */
-export function PenStroke() {
-  return (
-    <svg className="mo-pen" viewBox="0 0 300 22" preserveAspectRatio="none" aria-hidden>
-      <path pathLength={1} d="M6 13C60 5 110 6 150 10C200 15 250 12 294 6" />
-    </svg>
-  );
-}
-
 const NOTES = [
   { left: '8%', size: 30, time: 19, delay: 0, glyph: '♪' },
   { left: '22%', size: 20, time: 25, delay: -9, glyph: '♩' },
