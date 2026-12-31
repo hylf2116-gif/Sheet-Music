@@ -583,7 +583,7 @@ export default function PlaybackBar({ roomId, ready, version, partial, imported,
             onClick={e => { const r = e.currentTarget.getBoundingClientRect(); seek((e.clientX - r.left) / r.width); }}>
             <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[3px] group-hover:h-[5px] rounded-full overflow-hidden transition-all" style={{ background: 'var(--cp-wash)' }}>
               {loopF && <div className="absolute inset-y-0" style={{ left: `${loopF.a * 100}%`, width: `${(loopF.b - loopF.a) * 100}%`, background: 'rgba(80,150,220,.35)' }} />}
-              <div ref={progRef} className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${progressPct}%`, background: 'var(--cp-ink)' }} />
+              <div ref={progRef} className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${progressPct}%`, background: 'var(--pop)' }} />
             </div>
           </div>
 

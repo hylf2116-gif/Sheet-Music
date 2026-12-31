@@ -7,6 +7,8 @@ import { SymbolShape, makeSymbolAnnotation, isSymbolId } from './SymbolPalette';
 import { useT } from '../lib/i18n';
 import { fontCss, estimateEms, arrowHead, arrowHeadLength, DEFAULT_TEXT_STYLE, type TextStyle } from '../lib/annotationStyle';
 import { uid } from '../lib/uid';
+import { NotesLoader } from './Motion';
+import type { PDFDocumentLoadingTask } from 'pdfjs-dist';
 
 interface Props {
   pdfUrl: string;
@@ -605,14 +607,24 @@ export default function PDFViewer({
     return () => clearTimeout(timer);
   }, [zoom, currentPage, availW, pageMetas, cleanTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const [loadState, setLoadState] = useState({ pct: 0, total: 0, failed: false });
+  const [loadTry, setLoadTry] = useState(0);
+
   // ── Load PDF metadata ─────────────────────────────────────────────────
   useEffect(() => {
     if (!pdfUrl) return;
     let cancelled = false;
+    let task: PDFDocumentLoadingTask | undefined;
     async function load() {
       const pdfjsLib = await import('pdfjs-dist');
       pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
-      const doc = await pdfjsLib.getDocument({ url: pdfUrl, wasmUrl: '/' }).promise;
+      task = pdfjsLib.getDocument({ url: pdfUrl, wasmUrl: '/' });
+      task.onProgress = ({ loaded, total }: { loaded: number; total: number }) => {
+        if (cancelled) return;
+        const pct = total > 0 ? Math.min(100, Math.floor((loaded / total) * 100)) : 0;
+        setLoadState(s => (s.pct === pct && s.total === total ? s : { pct, total: total || 0, failed: false }));
+      };
+      const doc = await task.promise;
       if (cancelled) return;
       pdfDocRef.current = doc;
       const metas = await Promise.all(
@@ -628,9 +640,10 @@ export default function PDFViewer({
       setPageCanvases(new Array(doc.numPages).fill(null));
       onNumPagesLoaded(doc.numPages);
     }
-    load();
-    return () => { cancelled = true; };
-  }, [pdfUrl]);
+    load().catch(() => { if (!cancelled) setLoadState({ pct: 0, total: 0, failed: true }); });
+    // Stop a download nobody waits for any more
+    return () => { cancelled = true; if (!pdfDocRef.current || pdfDocRef.current.loadingTask !== task) void task?.destroy(); };
+  }, [pdfUrl, loadTry]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Eager rendering ───────────────────────────────────────────────────
   useEffect(() => {
@@ -1448,8 +1461,26 @@ export default function PDFViewer({
     return (
       <div className="flex items-center justify-center h-full bg-[#f5f5f7] text-gray-400">
         <div className="flex flex-col items-center gap-3">
-          <div className="w-6 h-6 border-2 border-gray-300 border-t-gray-500 rounded-full animate-spin" />
-          <div className="text-sm">{t('Loading score…')}</div>
+          {loadState.failed ? (
+            <>
+              <div className="text-sm text-gray-600">{t('The score could not be loaded.')}</div>
+              <button onClick={() => { setLoadState({ pct: 0, total: 0, failed: false }); setLoadTry(n => n + 1); }}
+                className="px-5 h-11 rounded-xl bg-gray-900 text-white text-sm font-medium">{t('Try again')}</button>
+            </>
+          ) : (
+            <>
+              <NotesLoader size={84} />
+              <div className="text-sm text-gray-500">{t('Loading score…')}{loadState.pct > 0 && ` ${loadState.pct}%`}</div>
+              {loadState.total > 0 && (
+                <>
+                  <div role="progressbar" aria-valuenow={loadState.pct} aria-valuemin={0} aria-valuemax={100}
+                    className="w-48 h-1.5 rounded-full bg-gray-200 overflow-hidden">
+                    <div className="h-full transition-[width]" style={{ background: 'var(--pop)', width: `${loadState.pct}%` }} />
+                  </div>
+                </>
+              )}
+            </>
+          )}
         </div>
       </div>
     );
@@ -1498,7 +1529,7 @@ export default function PDFViewer({
               {!pageCanvases[pageIndex] && (
                 <div className="absolute inset-0 flex items-center justify-center bg-gray-50">
                   <div className="flex flex-col items-center gap-2 text-gray-300">
-                    <div className="w-5 h-5 border-2 border-gray-200 border-t-gray-400 rounded-full animate-spin" />
+                    <NotesLoader size={56} still={Math.abs(pageIndex - currentPage) > 1} />
                     <span className="text-xs">{t('Page {n}', { n: pageIndex + 1 })}</span>
                   </div>
                 </div>
@@ -1506,7 +1537,7 @@ export default function PDFViewer({
 
               <canvas
                 ref={el => { canvasRefs.current[pageIndex] = el; }}
-                className={`absolute inset-0 w-full h-full ${clean ? 'score-ink' : ''}`}
+                className={`mo-page absolute inset-0 w-full h-full ${clean ? 'score-ink' : ''}`}
                 style={{ display: pageCanvases[pageIndex] ? 'block' : 'none' }}
               />
 
@@ -1646,7 +1677,7 @@ export default function PDFViewer({
                       )}
                       {flash && (
                         <rect key={measureJump!.nonce} x={flash.x} y={flash.y} width={flash.w} height={flash.h}
-                          fill="rgba(99,102,241,0.16)" stroke="var(--color-indigo-500)" strokeWidth={2}
+                          fill="rgba(var(--accent-rgb),0.16)" stroke="var(--color-indigo-500)" strokeWidth={2}
                           vectorEffect="non-scaling-stroke"
                           style={{ pointerEvents: 'none', opacity: 0, animation: 'omrFlash 1.8s ease-in-out' }} />
                       )}
@@ -1699,8 +1730,8 @@ export default function PDFViewer({
                         return (
                           <g key={i}>
                             <rect x={m.x} y={m.y} width={m.w} height={m.h}
-                              fill={sel ? 'rgba(99,102,241,0.16)' : 'rgba(99,102,241,0.05)'}
-                              stroke={sel ? 'var(--color-indigo-600)' : '#818cf8'} strokeWidth={sel ? 2.5 : 1.2}
+                              fill={sel ? 'rgba(var(--accent-rgb),0.16)' : 'rgba(var(--accent-rgb),0.05)'}
+                              stroke={sel ? 'var(--color-indigo-600)' : 'var(--color-indigo-400)'} strokeWidth={sel ? 2.5 : 1.2}
                               strokeDasharray={sel ? undefined : '4 3'} vectorEffect="non-scaling-stroke"
                               style={{ cursor: barEdit.splitMode ? 'col-resize' : 'pointer' }}
                               onPointerDown={e => {
@@ -1783,7 +1814,7 @@ export default function PDFViewer({
                     fontWeight: es.style.bold ? 700 : 400, fontStyle: es.style.italic ? 'italic' : 'normal',
                     fontFamily: fontCss(es.style.font), color: es.color,
                     background: 'rgba(255,255,255,0.9)', border: '1.5px solid var(--color-indigo-500)', borderRadius: 6, outline: 'none',
-                    boxShadow: '0 4px 14px rgba(99,102,241,0.25)',
+                    boxShadow: '0 4px 14px rgba(var(--accent-rgb),0.25)',
                   }}
                 />
               ); })()}

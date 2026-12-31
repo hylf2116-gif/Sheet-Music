@@ -14,6 +14,18 @@
   --font-mono: var(--font-geist-mono);
 }
 
+/* Unino's own theme: deep blue with brass (same values as the first entry in lib/accent.ts).
+   indigo-* is the theme colour everywhere in the code; amber-* is the brass highlight. */
+@theme {
+  --color-indigo-50: #f2f5fa;  --color-indigo-100: #e3eaf4; --color-indigo-200: #c6d4e8;
+  --color-indigo-300: #a3bada; --color-indigo-400: #7fa3d6; --color-indigo-500: #1c3a6b;
+  --color-indigo-600: #1c3a6b; --color-indigo-700: #17305a; --color-indigo-800: #132849;
+  --color-indigo-900: #0e1e38;
+  --color-amber-50: #fdf5ea;  --color-amber-100: #f9e4c8; --color-amber-200: #f3cf9f;
+  --color-amber-300: #edb876; --color-amber-400: #e8a04c; --color-amber-500: #d98a30;
+  --color-amber-600: #a35f14; --color-amber-700: #7f4a0e;
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
     --background: #141412;
@@ -41,12 +53,20 @@ body {
   to { transform: rotate(360deg); }
 }
 
+/* Invitation link, before the app has started: a spinner instead of the home page (layout.tsx) */
+html[data-invite] .unino-page { display: none; }
+html[data-invite] body::after {
+  content: ''; position: fixed; top: 50%; left: 50%; width: 26px; height: 26px; margin: -13px;
+  border: 2px solid rgba(140, 140, 150, .35); border-top-color: #8e8e93; border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
 @keyframes omrFlash {
   0%, 100% { opacity: 0; }
   20%, 70% { opacity: 1; }
 }
 
-.omr-hit:hover { fill: rgba(99, 102, 241, 0.12); }
+.omr-hit:hover { fill: rgba(var(--accent-rgb),0.12); }
 
 @keyframes tbFadeIn {
   from { opacity: 0; }
@@ -78,8 +98,12 @@ body {
   --r-full: 9999px;
 
   /* ── Accent (Stone indigo — Apple system indigo) ── */
-  --accent:       #5E5CE6;
-  --accent-hover: #4A48C8;
+  --accent:       #3f68ab;
+  --accent-rgb:   63, 104, 171;
+  --accent-solid: #3f68ab;
+  --pop:          #e8a04c;   /* brass: things that ask for attention */
+  --pop-ink:      #3d2503;
+  --accent-hover: #4d78bf;
 
   /* ── Motion ── */
   --dur-fast: 100ms;
@@ -107,8 +131,8 @@ body {
   --t4: #5A5A56;
 
   /* ── Dark-mode accent tints ── */
-  --accent-fg: #8785FF;          /* use for text/icons on dark bg */
-  --accent-bg: rgba(94,92,230,0.12);
+  --accent-fg: #a3bada;          /* use for text/icons on dark bg */
+  --accent-bg: rgba(63,104,171,0.2);
 
   /* ── Dark-mode inputs & dividers ── */
   --input-bg:     rgba(255,255,255,0.05);
@@ -150,8 +174,11 @@ body {
   --t3: #85858A;   /* hints: readable on white (was #AEAEB2, too faint) */
   --t4: #C2C2C7;
 
-  --accent-fg: #5E5CE6;
-  --accent-bg: rgba(94,92,230,0.09);
+  --accent:       #1c3a6b;
+  --accent-hover: #17305a;
+  --accent-rgb:   28, 58, 107;
+  --accent-fg: #1c3a6b;
+  --accent-bg: rgba(28,58,107,0.09);
 
   --input-bg:     rgba(0,0,0,0.04);
   --input-border: rgba(0,0,0,0.11);
@@ -202,8 +229,8 @@ body {
 .u-input::placeholder { color: var(--t3); }
 .u-input:focus {
   outline: none;
-  border-color: rgba(94,92,230,0.5);
-  box-shadow:   0 0 0 3px rgba(94,92,230,0.10);
+  border-color: rgba(var(--accent-rgb),0.5);
+  box-shadow:   0 0 0 3px rgba(var(--accent-rgb),0.10);
 }
 
 /* Horizontal divider */
@@ -422,12 +449,12 @@ body {
   --cp-rim: rgba(255, 255, 255, 0.95);
   --cp-hair: rgba(29, 27, 24, 0.16);
   --cp-shade: rgba(30, 25, 18, 0.16);
-  --cp-ink: #1d1b18;
+  --cp-ink: #142a4e;
   --cp-ink-2: #6b645a;
   --cp-ink-3: #a29a8e;
   --cp-wash: rgba(29, 27, 24, 0.06);
   --cp-on: rgba(29, 27, 24, 0.08);
-  --cp-live: #c2410c;
+  --cp-live: #a35f14;
   --cp-paper: #fbf9f5;
   --cp-spring: cubic-bezier(0.34, 1.45, 0.55, 1);
   --cp-ease: cubic-bezier(0.22, 0.8, 0.24, 1);
@@ -445,7 +472,7 @@ body {
   --cp-wash: rgba(255, 255, 255, 0.07);
   --cp-on: rgba(255, 255, 255, 0.12);
   --cp-paper: #1d1b18;
-  --cp-live: #fb923c;
+  --cp-live: #e8a04c;
 }
 /* Dark mode: older parts of the tool panels use fixed grey/black text classes, which disappear on
    dark glass. Inside the glass, map them onto the readable ink colours. */
@@ -500,7 +527,7 @@ body {
 /* popovers open with a soft spring from where they come from */
 @keyframes cpPop { from { opacity: 0; transform: scale(.9); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
 .cp-pop { animation: cpPop .42s var(--cp-spring) both; }
-@keyframes cpLive { 0%,100% { box-shadow: 0 0 0 0 rgba(194,65,12,.0); } 50% { box-shadow: 0 0 10px 1px rgba(194,65,12,.55); } }
+@keyframes cpLive { 0%,100% { box-shadow: 0 0 0 0 rgba(232,160,76,.0); } 50% { box-shadow: 0 0 10px 1px rgba(232,160,76,.55); } }
 
 /* ── Quiet mode: after a few seconds without touching anything, the room's controls slide
    away so the score is clear; any movement, tap or key brings them back. ── */
@@ -539,3 +566,70 @@ html.ui-idle .q-bottom-extra { opacity: 0; max-width: 0 !important; padding: 0 !
      lightened onto it instead and made a little stronger. */
   [data-theme="dark"] .score-paper.is-clean .hl-mark { mix-blend-mode: screen !important; stroke-opacity: 0.55; }
 }
+
+/* ── Motion ─────────────────────────────────────────────────────────────────
+   One set of movements for the whole app. Entrances use translate/scale/opacity (not `transform`,
+   which many panels use for their position). Marks on the score are never animated: writing must
+   feel instant. "Reduce motion" on the device turns all of this off (see Reduced-motion above). */
+@keyframes moRise  { from { opacity: 0; translate: 0 26px; } }
+@keyframes moPop   { from { opacity: 0; scale: .86; translate: 0 18px; } }
+@keyframes moFade  { from { opacity: 0; } }
+@keyframes moLeft  { from { opacity: 0; translate: -70px 0; } }
+@keyframes moRight { from { opacity: 0; translate: 70px 0; } }
+@keyframes moDown  { from { opacity: 0; translate: 0 -50px; } }
+@keyframes moDraw  { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes moHop   { 0%, 55%, 100% { translate: 0 0; } 25% { translate: 0 -9px; } }
+@keyframes moDrift { from { translate: 0 0; rotate: -12deg; opacity: 0; } 12%, 80% { opacity: .22; } to { translate: 34px -112vh; rotate: 16deg; opacity: 0; } }
+@keyframes moWave  { 0%, 100% { rotate: 0deg; } 20%, 60% { rotate: -18deg; } 40%, 80% { rotate: 16deg; } }
+@keyframes moToast { 0% { opacity: 0; translate: 0 34px; scale: .85; } 10%, 90% { opacity: 1; translate: 0 0; scale: 1; } 100% { opacity: 0; translate: 0 14px; scale: .95; } }
+@keyframes moShake { 0%, 100% { translate: 0 0; } 20%, 60% { translate: -7px 0; } 40%, 80% { translate: 7px 0; } }
+
+/* every button gives a little when pressed */
+@layer base {
+  button, label[data-tour] { transition: scale .28s var(--cp-spring); }
+}
+button:not(:disabled, .cp-btn, .cp-chip):active, label[data-tour]:active { scale: .95; }
+
+/* home page: things arrive one after another */
+.mo-rise { animation: moRise .8s var(--cp-ease) backwards; animation-delay: calc(var(--i, 0) * 90ms); }
+.mo-card { transition: translate .4s var(--cp-spring), box-shadow .3s; }
+@media (hover: hover) {
+  .mo-card:hover { translate: 0 -6px; box-shadow: var(--shadow-lg); }
+  .mo-card:hover .mo-icon { animation: moWave .7s ease; }
+}
+.mo-pen { position: absolute; left: 4%; bottom: -.1em; width: 92%; height: .24em; overflow: visible; }
+.mo-pen path { fill: none; stroke: var(--pop); stroke-width: 7; stroke-linecap: round; stroke-dasharray: 1; animation: moDraw .9s .75s var(--cp-ease) backwards; vector-effect: none; }
+.mo-drift { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+.mo-drift span { position: absolute; bottom: -50px; opacity: 0; color: var(--t); animation: moDrift linear infinite; }
+.mo-logo { stroke-dasharray: 1; animation: moDraw 1.3s .15s var(--cp-ease) backwards; }
+.mo-loader g { animation: moHop 1.1s ease-in-out infinite; }
+
+/* dialogs, side drawers, room panels, menus */
+.fixed.inset-0.items-center, .fixed.inset-0.flex > .bg-black\/50 { animation: moFade .3s ease backwards; }
+.fixed.inset-0.items-center > .shadow-2xl { animation: moPop .5s var(--cp-spring) backwards; }
+.phone-sheet { animation: moPop .45s var(--cp-spring) backwards; }
+.unino-panel { animation: moRight .45s var(--cp-ease) backwards; }
+.unino-panel.phone-drawer { animation-name: moLeft; }
+.unino-modal.absolute { transform-origin: top right; animation: moPop .35s var(--cp-spring) backwards; }
+
+/* entering a room: the controls slide in from their own edge, pages fade in as they are ready */
+.q-left { animation: moLeft .7s .15s var(--cp-spring) backwards; }
+.q-right { animation: moRight .7s .25s var(--cp-spring) backwards; }
+.q-top, .q-drop { animation: moDown .7s .1s var(--cp-spring) backwards; }
+.cp-pop.q-left, .cp-pop.q-right, .cp-pop.q-drop { animation: cpPop .42s var(--cp-spring) both; }
+.mo-page { animation: moFade .5s ease backwards; }
+
+/* messages, notices, raised hands */
+.mo-toast { animation: moToast 3.5s var(--cp-ease) both; }
+.mo-notice { animation: moDown .5s var(--cp-spring) backwards; }
+.mo-bubble { animation: moPop .4s var(--cp-spring) backwards; transform-origin: bottom left; }
+.mo-hand { display: inline-flex; transform-origin: 50% 90%; animation: moWave .9s ease 2; }
+.mo-shake { animation: moShake .45s ease; }
+@media (prefers-reduced-motion: reduce) {
+  .mo-toast { animation: none; }
+  .mo-rise, .mo-pen path, .mo-logo, .q-left, .q-right, .q-top, .q-drop { animation-delay: 0s !important; }
+}
+
+/* The home headline carries the theme colour (light mode) */
+[data-theme="light"] .unino-hero-gradient { background-image: linear-gradient(to bottom, var(--color-indigo-600), var(--color-indigo-900)); }
+

@@ -81,7 +81,7 @@ export default function FirstTimeGuide({ isHost, ready }: { isHost: boolean; rea
       {rect && (
         <div style={{
           position: 'fixed', left: rect.left - 6, top: rect.top - 6, width: rect.width + 12, height: rect.height + 12,
-          borderRadius: 12, boxShadow: '0 0 0 9999px rgba(15,15,30,0.35), 0 0 0 3px #818cf8', transition: 'all 0.25s ease',
+          borderRadius: 12, boxShadow: '0 0 0 9999px rgba(15,15,30,0.35), 0 0 0 3px var(--color-indigo-400)', transition: 'all 0.25s ease',
         }} />
       )}
       <div style={{

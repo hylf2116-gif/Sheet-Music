@@ -228,7 +228,7 @@ function PeoplePanel({ p, onClose }: { p: ToolbarProps; onClose: () => void }) {
                       style={follows ? { background: 'rgba(16,185,129,0.14)', color: '#059669' } : { background: 'var(--cp-wash)', color: 'var(--cp-ink-2)' }}>
                       {follows ? t('Following you') : t('On their own')}</span>}
                     {m.hand && <button onClick={() => p.onDismissHand?.(m.id)} title={t('Lower their hand')}
-                      className="text-[10px] px-1.5 py-0.5 rounded-full flex items-center gap-1" style={{ background: 'rgba(245,158,11,0.16)', color: '#b45309' }}>
+                      className="text-[10px] px-1.5 py-0.5 rounded-full flex items-center gap-1" style={{ background: 'rgba(245,158,11,0.16)', color: 'var(--cp-live)' }}>
                       <Glyph name="hand" size={11} /> {t('Hand raised')}</button>}
                   </span>
                 </span>
@@ -726,14 +726,14 @@ export default function Toolbar(p: ToolbarProps) {
               {p.raisedHands.length > 0 && (
                 <button onClick={p.onOpenHandsPanel}
                   className="text-xs font-semibold text-amber-700 bg-amber-100 rounded-full px-2 py-1 shrink-0">
-                  <Glyph name="hand" size={14} />{p.raisedHands.length}
+                  <span key={`${p.handRaised}${p.raisedHands.length}`} className={p.handRaised || p.raisedHands.length ? "mo-hand" : "inline-flex"}><Glyph name="hand" size={14} /></span>{p.raisedHands.length}
                 </button>
               )}
             </>
           ) : (
             <button onClick={p.onToggleHand} aria-label={p.handRaised ? t('Lower hand') : t('Raise hand')}
               className={`h-9 px-2.5 rounded-lg text-sm shrink-0 ${p.handRaised ? 'bg-amber-100 text-amber-700' : 'text-gray-500'}`}>
-              <Glyph name="hand" size={14} />{p.handRaised ? ' ' + t('Lower') : ''}
+              <span key={`${p.handRaised}${p.raisedHands.length}`} className={p.handRaised || p.raisedHands.length ? "mo-hand" : "inline-flex"}><Glyph name="hand" size={14} /></span>{p.handRaised ? ' ' + t('Lower') : ''}
             </button>
           )}
           <button data-tour="share" onClick={p.onCopyLink} aria-label={t('Copy share link')}
@@ -811,12 +811,12 @@ export default function Toolbar(p: ToolbarProps) {
                 <Icon name="sync" size={14} /><span className="text-[12px] font-medium hidden md:inline">{p.scrollSyncEnabled ? t('Everyone follows me') : t('Lead the class')}</span>
               </button>
               {p.raisedHands.length > 0 && (
-                <button onClick={p.onOpenHandsPanel} className="cp-chip h-8 px-2.5" style={{ color: '#b45309' }}><Glyph name="hand" size={14} /> {p.raisedHands.length}</button>
+                <button onClick={p.onOpenHandsPanel} className="cp-chip h-8 px-2.5" style={{ background: 'var(--pop)', color: 'var(--pop-ink)' }}><span key={`${p.handRaised}${p.raisedHands.length}`} className={p.handRaised || p.raisedHands.length ? "mo-hand" : "inline-flex"}><Glyph name="hand" size={14} /></span> {p.raisedHands.length}</button>
               )}
             </>
           ) : (
             <>
-              <button onClick={p.onToggleHand} aria-pressed={p.handRaised} className="cp-chip h-8"><Glyph name="hand" size={14} /> {p.handRaised ? t('Lower') : t('Raise hand')}</button>
+              <button onClick={p.onToggleHand} aria-pressed={p.handRaised} className="cp-chip h-8" style={p.handRaised ? { background: 'var(--pop)', color: 'var(--pop-ink)', boxShadow: 'none' } : undefined}><span key={`${p.handRaised}${p.raisedHands.length}`} className={p.handRaised || p.raisedHands.length ? "mo-hand" : "inline-flex"}><Glyph name="hand" size={14} /></span> {p.handRaised ? t('Lower') : t('Raise hand')}</button>
               {p.nickname && <button onClick={p.onRename} title={t('Change name')} className="cp-btn h-8 px-2.5 rounded-full text-[12px] max-w-[110px] truncate">{p.nickname}</button>}
             </>
           )}
@@ -956,7 +956,7 @@ export default function Toolbar(p: ToolbarProps) {
                 {p.raisedHands.length > 0 && (
                   <button onClick={p.onOpenHandsPanel}
                     className="text-[10px] font-semibold text-amber-700 bg-amber-100 hover:bg-amber-200 rounded-full px-1.5 py-0.5 select-none shrink-0 transition-colors">
-                    <Glyph name="hand" size={14} />{p.raisedHands.length}
+                    <span key={`${p.handRaised}${p.raisedHands.length}`} className={p.handRaised || p.raisedHands.length ? "mo-hand" : "inline-flex"}><Glyph name="hand" size={14} /></span>{p.raisedHands.length}
                   </button>
                 )}
               </>
@@ -966,7 +966,7 @@ export default function Toolbar(p: ToolbarProps) {
                   className={`flex items-center gap-1 h-7 px-2 rounded-lg text-[11px] font-medium transition-colors shrink-0 ${
                     p.handRaised ? 'bg-amber-100 text-amber-700' : 'text-gray-500 hover:bg-black/[0.04] hover:text-gray-700'
                   }`}>
-                  <Glyph name="hand" size={14} /> {p.handRaised ? t('Lower') : t('Raise hand')}
+                  <span key={`${p.handRaised}${p.raisedHands.length}`} className={p.handRaised || p.raisedHands.length ? "mo-hand" : "inline-flex"}><Glyph name="hand" size={14} /></span> {p.handRaised ? t('Lower') : t('Raise hand')}
                 </button>
                 {p.nickname && (
                   <button onClick={p.onRename} title={t('Change name')}
@@ -1125,7 +1125,7 @@ export default function Toolbar(p: ToolbarProps) {
                 {p.raisedHands.length > 0 && (
                   <button onClick={p.onOpenHandsPanel}
                     className="flex items-center gap-2 px-2 py-1.5 w-full rounded-xl bg-amber-50 text-amber-700 hover:bg-amber-100 transition-colors">
-                    <Glyph name="hand" size={15} />
+                    <span key={`${p.handRaised}${p.raisedHands.length}`} className={p.handRaised || p.raisedHands.length ? "mo-hand" : "inline-flex"}><Glyph name="hand" size={15} /></span>
                     <span className="text-xs font-medium">{t('{n} raised', { n: p.raisedHands.length })}</span>
                   </button>
                 )}
@@ -1146,7 +1146,7 @@ export default function Toolbar(p: ToolbarProps) {
                   className={`flex items-center gap-2.5 px-2 py-2 rounded-xl text-sm transition-colors ${
                     p.handRaised ? 'bg-amber-50 text-amber-700' : 'text-gray-500 hover:bg-black/[0.04]'
                   }`}>
-                  <Glyph name="hand" size={14} />
+                  <span key={`${p.handRaised}${p.raisedHands.length}`} className={p.handRaised || p.raisedHands.length ? "mo-hand" : "inline-flex"}><Glyph name="hand" size={14} /></span>
                   <span className="text-xs font-medium">{p.handRaised ? t('Lower hand') : t('Raise hand')}</span>
                 </button>
               </>

@@ -7,9 +7,16 @@ export interface Accent {
   name: string;     // English; translated with t()
   // shades 50, 100, 200, 300, 400, 500, 600, 700, 800, 900
   s: [string, string, string, string, string, string, string, string, string, string];
+  // Dark mode versions of shades 500 and 600, for a colour too deep to stand out on black
+  dark?: [string, string];
+  // Tints the room's near-black ink (light mode)
+  ink?: string;
 }
 
+// The first one is Unino's own theme and the default: deep blue with brass. globals.css holds the same
+// values, so the page has the right colours before this file runs. Keep the two in step.
 export const ACCENTS: Accent[] = [
+  { id: 'brass', name: 'Deep blue & brass', s: ['#f2f5fa', '#e3eaf4', '#c6d4e8', '#a3bada', '#7fa3d6', '#1c3a6b', '#1c3a6b', '#17305a', '#132849', '#0e1e38'], dark: ['#3f68ab', '#3f68ab'], ink: '#142a4e' },
   { id: 'indigo', name: 'Indigo', s: ['#eef2ff', '#e0e7ff', '#c7d2fe', '#a5b4fc', '#818cf8', '#6366f1', '#4f46e5', '#4338ca', '#3730a3', '#312e81'] },
   { id: 'ocean', name: 'Ocean', s: ['#eff6ff', '#dbeafe', '#bfdbfe', '#93c5fd', '#60a5fa', '#3b82f6', '#2563eb', '#1d4ed8', '#1e40af', '#1e3a8a'] },
   { id: 'sky', name: 'Sky', s: ['#f0f9ff', '#e0f2fe', '#bae6fd', '#7dd3fc', '#38bdf8', '#0ea5e9', '#0284c7', '#0369a1', '#075985', '#0c4a6e'] },
@@ -38,19 +45,26 @@ function rgba(hex: string, a: number) {
 export function applyAccent(id: string) {
   const a = ACCENTS.find(x => x.id === id) ?? ACCENTS[0];
   const st = document.documentElement.style;
-  a.s.forEach((hex, i) => st.setProperty(`--color-indigo-${STEPS[i]}`, hex));
   const dark = document.documentElement.getAttribute('data-theme') === 'dark';
-  st.setProperty('--accent', a.s[5]);
-  st.setProperty('--accent-hover', a.s[6]);
+  const s = [...a.s];
+  if (dark && a.dark) { s[5] = a.dark[0]; s[6] = a.dark[1]; }
+  s.forEach((hex, i) => st.setProperty(`--color-indigo-${STEPS[i]}`, hex));
+  const n = parseInt(s[5].slice(1), 16);
+  st.setProperty('--accent-rgb', `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`);
+  // Selected buttons on the always-dark tuner and metronome panels
+  st.setProperty('--accent-solid', a.dark ? a.dark[0] : a.s[5]);
+  if (a.ink && !dark) st.setProperty('--cp-ink', a.ink); else st.removeProperty('--cp-ink');
+  st.setProperty('--accent', s[5]);
+  st.setProperty('--accent-hover', a.dark ? (dark ? '#4d78bf' : a.s[7]) : s[6]);
   st.setProperty('--accent-fg', dark ? a.s[3] : a.s[6]);
-  st.setProperty('--accent-bg', rgba(a.s[5], dark ? 0.14 : 0.09));
+  st.setProperty('--accent-bg', rgba(s[5], dark ? 0.2 : 0.09));
   // A soft wash of the colour behind the app, so the page carries the theme too.
   st.setProperty('--accent-wash', rgba(a.s[4], dark ? 0.10 : 0.12));
   document.documentElement.setAttribute('data-accent', a.id);
 }
 
 export function savedAccent(): string {
-  try { return localStorage.getItem(KEY) || 'indigo'; } catch { return 'indigo'; }
+  try { return localStorage.getItem(KEY) || ACCENTS[0].id; } catch { return ACCENTS[0].id; }
 }
 
 export function setAccent(id: string) {

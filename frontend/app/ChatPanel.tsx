@@ -100,7 +100,7 @@ export default function ChatPanel({ messages, mySocketId, onSend, onClose }: Pro
             const showMeta = !isMe && (!prevMsg || prevMsg.senderId !== msg.senderId);
 
             return (
-              <div key={msg.id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
+              <div key={msg.id} className={`mo-bubble flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
                 {showMeta && (
                   <div className="flex items-center gap-1.5 mb-1 px-1">
                     <span className="text-[10px] font-semibold text-gray-500">{msg.senderName}</span>

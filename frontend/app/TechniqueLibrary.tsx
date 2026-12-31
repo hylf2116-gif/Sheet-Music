@@ -183,7 +183,7 @@ export default function TechniqueLibrary({ onClose, onOpenAt, initialTech }: {
     <div className="fixed inset-0 z-[60] flex" role="dialog" aria-label={t('Technique library')}>
       <div className="flex-1 bg-black/50 backdrop-blur-sm" onClick={onClose} />
       <div className="unino-modal w-full max-w-xl flex flex-col shadow-2xl overflow-hidden"
-        style={{ animation: 'slideInRight 0.2s ease', backgroundColor: 'var(--panel-bg)', borderLeft: '1px solid var(--panel-border)' }}>
+        style={{ animation: 'slideInRight 0.45s var(--cp-ease)', backgroundColor: 'var(--panel-bg)', borderLeft: '1px solid var(--panel-border)' }}>
         <div className="flex items-center justify-between px-5 py-4 shrink-0" style={{ borderBottom: '1px solid var(--divider)' }}>
           <div>
             <h2 className="text-base font-semibold" style={{ color: 'var(--t)' }}>{t('Technique library')}</h2>

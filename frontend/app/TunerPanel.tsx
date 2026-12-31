@@ -128,7 +128,7 @@ export default function TunerPanel({ reading, error, instrument, a4Ref, onInstru
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '11px 14px', borderBottom: '1px solid var(--float-border)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="#818cf8" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" style={{ width: 15, height: 15 }}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="var(--color-indigo-400)" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" style={{ width: 15, height: 15 }}>
             <path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" />
           </svg>
           <span style={{ fontSize: 13, fontWeight: 600, color: '#e2e8f0' }}>{t('Tuner')}</span>
@@ -216,9 +216,9 @@ export default function TunerPanel({ reading, error, instrument, a4Ref, onInstru
             <button key={hz} onClick={() => { onA4Change(hz); setA4Input(String(hz)); }}
               style={{
                 fontSize: 11, padding: '3px 9px', borderRadius: 6, border: '1px solid',
-                borderColor: a4Ref === hz ? '#818cf8' : 'rgba(255,255,255,0.1)',
-                background: a4Ref === hz ? 'rgba(129,140,248,0.18)' : 'transparent',
-                color: a4Ref === hz ? '#818cf8' : 'rgba(255,255,255,0.45)',
+                borderColor: a4Ref === hz ? 'var(--color-indigo-400)' : 'rgba(255,255,255,0.1)',
+                background: a4Ref === hz ? 'rgba(127,163,214,0.18)' : 'transparent',
+                color: a4Ref === hz ? 'var(--color-indigo-400)' : 'rgba(255,255,255,0.45)',
                 cursor: 'pointer', transition: 'all 0.1s',
               }}
             >
@@ -239,9 +239,9 @@ export default function TunerPanel({ reading, error, instrument, a4Ref, onInstru
                 <button key={s.note} onClick={() => handlePlayString(s.freq)}
                   style={{
                     fontSize: 12, fontWeight: 600, padding: '5px 12px', borderRadius: 8, border: '1px solid',
-                    borderColor: isPlaying ? '#818cf8' : 'rgba(255,255,255,0.12)',
-                    background: isPlaying ? 'rgba(129,140,248,0.2)' : 'rgba(255,255,255,0.04)',
-                    color: isPlaying ? '#818cf8' : '#94a3b8',
+                    borderColor: isPlaying ? 'var(--color-indigo-400)' : 'rgba(255,255,255,0.12)',
+                    background: isPlaying ? 'rgba(127,163,214,0.2)' : 'rgba(255,255,255,0.04)',
+                    color: isPlaying ? 'var(--color-indigo-400)' : '#94a3b8',
                     cursor: 'pointer', transition: 'all 0.15s',
                   }}
                 >

@@ -6,13 +6,15 @@ import { useT } from '../lib/i18n';
 interface Props {
   defaultValue: string;
   dismissible?: boolean;
+  // Which score the person is about to open (an invited student sees where the link leads)
+  scoreName?: string;
   onConfirm: (name: string) => void;
   onClose?: () => void;
   // Leave without joining (shown while entering a room)
   onExit?: () => void;
 }
 
-export default function NicknameModal({ defaultValue, dismissible = false, onConfirm, onClose, onExit }: Props) {
+export default function NicknameModal({ defaultValue, dismissible = false, scoreName, onConfirm, onClose, onExit }: Props) {
   const t = useT();
   const [value, setValue] = useState(defaultValue);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -49,10 +51,10 @@ export default function NicknameModal({ defaultValue, dismissible = false, onCon
         <div className="flex items-center justify-between mb-5">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl flex items-center justify-center"
-              style={{ background: 'rgba(99,102,241,0.15)', border: '1px solid rgba(99,102,241,0.25)' }}>
+              style={{ background: 'rgba(var(--accent-rgb),0.15)', border: '1px solid rgba(var(--accent-rgb),0.25)' }}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}
                 strokeLinecap="round" strokeLinejoin="round"
-                style={{ width: 15, height: 15, color: '#818cf8' }}>
+                style={{ width: 15, height: 15, color: 'var(--color-indigo-400)' }}>
                 <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
                 <circle cx="12" cy="7" r="4" />
               </svg>
@@ -79,7 +81,14 @@ export default function NicknameModal({ defaultValue, dismissible = false, onCon
           )}
         </div>
 
-        {!dismissible && (
+        {!dismissible && scoreName && (
+          <div style={{ marginBottom: 14, padding: '10px 14px', borderRadius: '4px 12px 12px 4px', borderLeft: '4px solid var(--pop)', background: 'rgba(var(--accent-rgb),0.1)' }}>
+            <div style={{ fontSize: 12, color: 'var(--t2)' }}>{t('You are joining')}</div>
+            <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--t)', overflowWrap: 'anywhere' }}>{scoreName}</div>
+          </div>
+        )}
+
+        {!dismissible && !scoreName && (
           <p style={{ fontSize: 12, color: 'var(--t3)', marginBottom: 16, lineHeight: 1.5 }}>
             {t('This name is shown to everyone in the room. You can change it later.')}
           </p>
@@ -96,7 +105,7 @@ export default function NicknameModal({ defaultValue, dismissible = false, onCon
           onKeyDown={handleKeyDown}
           maxLength={20}
           placeholder={t('Your name…')}
-          className="w-full u-input rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-indigo-500/60 focus:ring-1 focus:ring-indigo-500/30 transition-colors"
+          className="w-full u-input rounded-xl px-3.5 py-2.5 text-base focus:outline-none focus:border-indigo-500/60 focus:ring-1 focus:ring-indigo-500/30 transition-colors"
           spellCheck={false}
         />
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
@@ -129,7 +138,7 @@ export default function NicknameModal({ defaultValue, dismissible = false, onCon
             disabled={!valid}
             style={{
               flex: 1, height: 36, borderRadius: 10, fontSize: 13, fontWeight: 600,
-              color: 'white', background: valid ? 'var(--color-indigo-500)' : 'rgba(99,102,241,0.4)',
+              color: 'white', background: valid ? 'var(--color-indigo-500)' : 'rgba(var(--accent-rgb),0.4)',
               border: 'none', cursor: valid ? 'pointer' : 'not-allowed',
               transition: 'background 0.15s',
             }}

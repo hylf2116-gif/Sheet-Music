@@ -715,12 +715,12 @@ export default function MetronomePanel({ isHost, remoteState, onUpdate, onClose 
         {isHost && (
           <button onClick={togglePlay}
             className="w-8 h-8 rounded-lg flex items-center justify-center text-sm"
-            style={{ background: isPlaying ? 'rgba(239,68,68,0.15)' : 'rgba(129,140,248,0.2)', color: isPlaying ? '#f87171' : '#a5b4fc' }}>
+            style={{ background: isPlaying ? 'rgba(239,68,68,0.15)' : 'rgba(127,163,214,0.2)', color: isPlaying ? '#f87171' : 'var(--color-indigo-300)' }}>
             {isPlaying ? <Glyph name="stop" /> : <Glyph name="play" />}
           </button>
         )}
         <div className="w-2 h-2 rounded-full transition-all duration-75"
-          style={{ background: flash ? '#818cf8' : 'rgba(129,140,248,0.2)', boxShadow: flash ? '0 0 6px #818cf8' : 'none' }} />
+          style={{ background: flash ? 'var(--color-indigo-400)' : 'rgba(127,163,214,0.2)', boxShadow: flash ? '0 0 6px var(--color-indigo-400)' : 'none' }} />
         <div className="w-px h-5 bg-white/10" />
         <button onClick={() => setMinimized(false)} className="text-gray-500 hover:text-white transition-colors">
           <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2}><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></svg>
@@ -750,7 +750,7 @@ export default function MetronomePanel({ isHost, remoteState, onUpdate, onClose 
       {/* Beat-1 flash overlay */}
       {showFlash && panelFlash && (
         <div className="absolute inset-0 pointer-events-none z-10 rounded-2xl"
-          style={{ background: 'rgba(129,140,248,0.1)', transition: 'opacity 0.06s' }} />
+          style={{ background: 'rgba(127,163,214,0.1)', transition: 'opacity 0.06s' }} />
       )}
 
       {/* Header — drag to move */}
@@ -761,7 +761,7 @@ export default function MetronomePanel({ isHost, remoteState, onUpdate, onClose 
           <span className="text-sm font-semibold text-white tracking-wide">{t('Metronome')}</span>
           {!isHost && (
             <span className="text-xs px-1.5 py-0.5 rounded shrink-0"
-              style={{ background: 'rgba(129,140,248,0.15)', color: '#a5b4fc' }}>⟳ {t('Synced')}</span>
+              style={{ background: 'rgba(127,163,214,0.15)', color: 'var(--color-indigo-300)' }}>⟳ {t('Synced')}</span>
           )}
           {timerRemaining && (
             <span className="text-xs font-mono tabular-nums shrink-0" style={{ color: '#f59e0b' }}><Glyph name="timer" size={12} /> {timerRemaining}</span>
@@ -790,7 +790,7 @@ export default function MetronomePanel({ isHost, remoteState, onUpdate, onClose 
               <div className="absolute origin-bottom left-1/2 -translate-x-px"
                 style={{
                   bottom: 0, width: 2, height: 72,
-                  background: isPlaying ? '#818cf8' : 'rgba(255,255,255,0.2)',
+                  background: isPlaying ? 'var(--color-indigo-400)' : 'rgba(255,255,255,0.2)',
                   transform: `rotate(${isPlaying && currentBeat >= 0 ? pendulumAngle : 0}deg)`,
                   transition: isPlaying && currentBeat >= 0
                     ? `transform ${(60 / bpm) * 0.48}s ease-in-out` : 'none',
@@ -798,7 +798,7 @@ export default function MetronomePanel({ isHost, remoteState, onUpdate, onClose 
                 <div style={{
                   position: 'absolute', top: -7, left: '50%', transform: 'translateX(-50%)',
                   width: 14, height: 14, borderRadius: '50%',
-                  background: flash ? '#f59e0b' : isPlaying ? '#818cf8' : 'rgba(255,255,255,0.2)',
+                  background: flash ? '#f59e0b' : isPlaying ? 'var(--color-indigo-400)' : 'rgba(255,255,255,0.2)',
                   boxShadow: flash ? '0 0 14px #f59e0b' : 'none',
                   transition: 'background 0.04s',
                 }} />
@@ -813,10 +813,10 @@ export default function MetronomePanel({ isHost, remoteState, onUpdate, onClose 
                     width: i === 0 ? 13 : 9, height: i === 0 ? 13 : 9,
                     borderRadius: '50%',
                     background: currentBeat === i && isPlaying
-                      ? i === 0 ? '#f59e0b' : '#818cf8'
-                      : i === 0 ? 'rgba(245,158,11,0.25)' : 'rgba(129,140,248,0.15)',
+                      ? i === 0 ? '#f59e0b' : 'var(--color-indigo-400)'
+                      : i === 0 ? 'rgba(245,158,11,0.25)' : 'rgba(127,163,214,0.15)',
                     boxShadow: currentBeat === i && isPlaying
-                      ? i === 0 ? '0 0 10px rgba(245,158,11,0.6)' : '0 0 8px rgba(129,140,248,0.5)'
+                      ? i === 0 ? '0 0 10px rgba(245,158,11,0.6)' : '0 0 8px rgba(127,163,214,0.5)'
                       : 'none',
                     transition: 'all 0.04s',
                   }} />
@@ -830,7 +830,7 @@ export default function MetronomePanel({ isHost, remoteState, onUpdate, onClose 
               </span>
               <span className="text-lg text-gray-600"> / {beatsPerBar}</span>
             </div>
-            <span className="text-xs italic" style={{ color: 'rgba(129,140,248,0.7)' }}>{tempoMarking}</span>
+            <span className="text-xs italic" style={{ color: 'rgba(127,163,214,0.7)' }}>{tempoMarking}</span>
           </div>
         </div>
 
@@ -874,7 +874,7 @@ export default function MetronomePanel({ isHost, remoteState, onUpdate, onClose 
                         }}
                         placeholder={String(bpm)}
                         className="w-full text-center text-4xl font-bold bg-transparent text-white outline-none tabular-nums"
-                        style={{ borderBottom: `1px solid ${bpmPreview !== null ? '#f59e0b' : '#818cf8'}` }}
+                        style={{ borderBottom: `1px solid ${bpmPreview !== null ? '#f59e0b' : 'var(--color-indigo-400)'}` }}
                         autoFocus
                       />
                       {bpmPreview !== null ? (
@@ -900,13 +900,13 @@ export default function MetronomePanel({ isHost, remoteState, onUpdate, onClose 
               <input type="range" min={20} max={300} step={0.5} value={bpm}
                 onChange={e => isHost && changeBpm(+e.target.value)}
                 disabled={!isHost} className="w-full disabled:opacity-40"
-                style={{ accentColor: '#818cf8' }} />
+                style={{ accentColor: 'var(--color-indigo-400)' }} />
 
               {/* Tempo marking dropdown */}
               <div className="relative">
                 <button onClick={() => setShowTempoDD(v => !v)}
                   className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm transition-colors"
-                  style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.06)', color: '#818cf8' }}>
+                  style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.06)', color: 'var(--color-indigo-400)' }}>
                   <span>{tempoMarking}</span>
                   <svg viewBox="0 0 24 24" className={`w-3.5 h-3.5 transition-transform ${showTempoDD ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth={2}><path d="M6 9l6 6 6-6" /></svg>
                 </button>
@@ -917,7 +917,7 @@ export default function MetronomePanel({ isHost, remoteState, onUpdate, onClose 
                       <button key={tm.name}
                         onClick={() => { if (!isHost) return; changeBpm(tm.bpm); setShowTempoDD(false); }}
                         className="w-full flex items-center justify-between px-3 py-2 text-sm hover:bg-white/5 transition-colors"
-                        style={{ color: tempoMarking === tm.name ? '#818cf8' : '#9ca3af' }}>
+                        style={{ color: tempoMarking === tm.name ? 'var(--color-indigo-400)' : '#9ca3af' }}>
                         <span>{tm.name}{lang === 'zh' && <span className="ml-1.5 text-xs text-gray-500">{t(tm.name + '|meaning')}</span>}</span>
                         <span className="text-xs text-gray-600">{tm.range}</span>
                       </button>
@@ -934,9 +934,9 @@ export default function MetronomePanel({ isHost, remoteState, onUpdate, onClose 
           <button onClick={togglePlay} disabled={!isHost}
             className="flex-1 h-10 rounded-xl font-semibold text-sm transition-all disabled:opacity-40 select-none"
             style={{
-              background: isPlaying ? 'rgba(239,68,68,0.15)' : 'rgba(129,140,248,0.2)',
-              color: isPlaying ? '#f87171' : '#a5b4fc',
-              border: isPlaying ? '1px solid rgba(239,68,68,0.3)' : '1px solid rgba(129,140,248,0.3)',
+              background: isPlaying ? 'rgba(239,68,68,0.15)' : 'rgba(127,163,214,0.2)',
+              color: isPlaying ? '#f87171' : 'var(--color-indigo-300)',
+              border: isPlaying ? '1px solid rgba(239,68,68,0.3)' : '1px solid rgba(127,163,214,0.3)',
             }}>
             {isPlaying ? <><Glyph name="stop" size={14} /> {t('Stop')}</> : <><Glyph name="play" size={14} /> {t('Start')}</>}
           </button>
@@ -966,7 +966,7 @@ export default function MetronomePanel({ isHost, remoteState, onUpdate, onClose 
                     }}
                     className="px-2 py-1 rounded text-xs font-medium transition-colors"
                     style={{
-                      background: beatsPerBar === p.n && denominator === p.d ? '#818cf8' : 'rgba(255,255,255,0.05)',
+                      background: beatsPerBar === p.n && denominator === p.d ? 'var(--accent-solid)' : 'rgba(255,255,255,0.05)',
                       color: beatsPerBar === p.n && denominator === p.d ? '#fff' : '#9ca3af',
                     }}>
                     {p.n}/{p.d}
@@ -997,7 +997,7 @@ export default function MetronomePanel({ isHost, remoteState, onUpdate, onClose 
                       <button key={d}
                         onClick={() => { if (!isHost) return; setDenominator(d); emitRef.current({ denominator: d }); }}
                         className="w-7 h-7 rounded text-xs font-medium transition-colors"
-                        style={{ background: denominator === d ? '#818cf8' : 'rgba(255,255,255,0.05)', color: denominator === d ? '#fff' : '#9ca3af' }}>
+                        style={{ background: denominator === d ? 'var(--accent-solid)' : 'rgba(255,255,255,0.05)', color: denominator === d ? '#fff' : '#9ca3af' }}>
                         {d}
                       </button>
                     ))}
@@ -1012,7 +1012,7 @@ export default function MetronomePanel({ isHost, remoteState, onUpdate, onClose 
                     <button key={s.value} title={t(s.name)}
                       onClick={() => { if (!isHost) return; setSubdivision(s.value); R.current.subdivision = s.value; emitRef.current({ subdivision: s.value }); }}
                       className="w-8 h-7 rounded text-xs font-medium transition-colors"
-                      style={{ background: subdivision === s.value ? '#818cf8' : 'rgba(255,255,255,0.05)', color: subdivision === s.value ? '#fff' : '#9ca3af' }}>
+                      style={{ background: subdivision === s.value ? 'var(--accent-solid)' : 'rgba(255,255,255,0.05)', color: subdivision === s.value ? '#fff' : '#9ca3af' }}>
                       {s.label}
                     </button>
                   ))}
@@ -1032,7 +1032,7 @@ export default function MetronomePanel({ isHost, remoteState, onUpdate, onClose 
                   <button key={s.id}
                     onClick={() => { if (!isHost) return; setSoundType(s.id); R.current.soundType = s.id; emitRef.current({ soundType: s.id }); }}
                     className="px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors"
-                    style={{ background: soundType === s.id ? '#818cf8' : 'rgba(255,255,255,0.05)', color: soundType === s.id ? '#fff' : '#9ca3af' }}>
+                    style={{ background: soundType === s.id ? 'var(--accent-solid)' : 'rgba(255,255,255,0.05)', color: soundType === s.id ? '#fff' : '#9ca3af' }}>
                     {t(s.label)}
                   </button>
                 ))}
@@ -1049,7 +1049,7 @@ export default function MetronomePanel({ isHost, remoteState, onUpdate, onClose 
                   <span className="text-xs text-gray-600">{t('Normal pitch')}</span>
                   <input type="range" min={200} max={2000} step={50} value={normalPitch}
                     onChange={e => { setNormalPitch(+e.target.value); R.current.normalPitch = +e.target.value; }}
-                    className="w-full" style={{ accentColor: '#818cf8' }} />
+                    className="w-full" style={{ accentColor: 'var(--color-indigo-400)' }} />
                   <span className="text-xs text-gray-600 tabular-nums">{normalPitch} Hz</span>
                 </div>
               </div>
@@ -1061,7 +1061,7 @@ export default function MetronomePanel({ isHost, remoteState, onUpdate, onClose 
                 </button>
                 <input type="range" min={0} max={1} step={0.05} value={volume}
                   onChange={e => { setVolume(+e.target.value); R.current.volume = +e.target.value; }}
-                  disabled={muted} className="flex-1 disabled:opacity-40" style={{ accentColor: '#818cf8' }} />
+                  disabled={muted} className="flex-1 disabled:opacity-40" style={{ accentColor: 'var(--color-indigo-400)' }} />
                 <span className="text-xs text-gray-500 w-8 text-right tabular-nums">{Math.round(volume * 100)}%</span>
               </div>
               {/* Visual toggles */}
@@ -1130,7 +1130,7 @@ export default function MetronomePanel({ isHost, remoteState, onUpdate, onClose 
                   {(['off', 'gradual', 'random', 'target'] as TrainerMode[]).map(m => (
                     <button key={m} onClick={() => setTrainerMode(m)}
                       className="py-1.5 rounded-lg text-xs font-medium transition-colors"
-                      style={{ background: trainerMode === m ? '#818cf8' : 'rgba(255,255,255,0.05)', color: trainerMode === m ? '#fff' : '#9ca3af' }}>
+                      style={{ background: trainerMode === m ? 'var(--accent-solid)' : 'rgba(255,255,255,0.05)', color: trainerMode === m ? '#fff' : '#9ca3af' }}>
                       {m === 'off' ? t('Off') : m === 'gradual' ? '+BPM' : m === 'random' ? t('Mute') : t('Target')}
                     </button>
                   ))}
@@ -1186,7 +1186,7 @@ export default function MetronomePanel({ isHost, remoteState, onUpdate, onClose 
                           : trainerMode === 'target'
                             ? `${Math.min(100, ((bpm - trainerStartBpm) / Math.max(1, trainerTargetBpm - trainerStartBpm)) * 100)}%`
                             : '0%',
-                        background: '#818cf8',
+                        background: 'var(--accent-solid)',
                       }} />
                   </div>
                 )}
@@ -1223,7 +1223,7 @@ export default function MetronomePanel({ isHost, remoteState, onUpdate, onClose 
                     style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)' }} />
                   <button onClick={savePreset} disabled={!presetName.trim()}
                     className="px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-40 transition-colors"
-                    style={{ background: '#818cf8', color: '#fff' }}>
+                    style={{ background: 'var(--accent-solid)', color: '#fff' }}>
                     {t('Save')}
                   </button>
                 </div>
@@ -1242,7 +1242,7 @@ export default function MetronomePanel({ isHost, remoteState, onUpdate, onClose 
                   <button key={m}
                     onClick={() => { setTimerMode(m); setTimerRemaining(null); timerBarCount.current = 0; }}
                     className="py-1.5 rounded-lg text-xs font-medium transition-colors"
-                    style={{ background: timerMode === m ? '#818cf8' : 'rgba(255,255,255,0.05)', color: timerMode === m ? '#fff' : '#9ca3af' }}>
+                    style={{ background: timerMode === m ? 'var(--accent-solid)' : 'rgba(255,255,255,0.05)', color: timerMode === m ? '#fff' : '#9ca3af' }}>
                     {m === 'off' ? t('Off') : m === 'time' ? t('Minutes') : t('Bars')}
                   </button>
                 ))}

@@ -104,7 +104,11 @@ if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
 // With DATA_DIR set (online), uploads live on the same volume; locally they stay in backend/uploads.
 const UPLOADS_DIR = process.env.DATA_DIR ? path.join(DATA_DIR, 'uploads') : path.join(__dirname, 'uploads');
 if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-app.use('/uploads', express.static(UPLOADS_DIR));
+// A score file never changes (a new version gets a new name), so the browser may keep it for a week:
+// the second time a room is opened, the score appears at once.
+app.use('/uploads', express.static(UPLOADS_DIR, {
+  setHeaders: (res, file) => { if (file.endsWith('.pdf')) res.setHeader('Cache-Control', 'private, max-age=604800, immutable'); },
+}));
 
 // Simple per-IP limit for expensive routes (in memory; fine for a single server).
 function rateLimit(max, windowMs, message) {

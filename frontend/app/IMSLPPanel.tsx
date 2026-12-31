@@ -235,8 +235,8 @@ export default function IMSLPPanel({ clientId, colorMode, user, onImportSuccess,
       {/* ── Import card ── */}
       <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--r-xl)', padding: 32 }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 18 }}>
-          <div style={{ width: 36, height: 36, borderRadius: 'var(--r-sm)', background: 'rgba(99,102,241,0.12)', border: '1px solid rgba(99,102,241,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" style={{ width: 16, height: 16, color: '#818cf8' }}>
+          <div style={{ width: 36, height: 36, borderRadius: 'var(--r-sm)', background: 'rgba(var(--accent-rgb),0.12)', border: '1px solid rgba(var(--accent-rgb),0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" style={{ width: 16, height: 16, color: 'var(--color-indigo-400)' }}>
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
             </svg>
           </div>
@@ -297,7 +297,7 @@ export default function IMSLPPanel({ clientId, colorMode, user, onImportSuccess,
                     </a>
                     {onUploadPdf && (
                       <button type="button" onClick={onUploadPdf}
-                        style={{ fontSize: 12, fontWeight: 600, padding: '6px 12px', borderRadius: 8, border: 'none', cursor: 'pointer', background: 'rgba(99,102,241,0.18)', color: 'var(--color-indigo-500)' }}>
+                        style={{ fontSize: 12, fontWeight: 600, padding: '6px 12px', borderRadius: 8, border: 'none', cursor: 'pointer', background: 'rgba(var(--accent-rgb),0.18)', color: 'var(--color-indigo-500)' }}>
                         {t('2. Upload the PDF')}
                       </button>
                     )}
@@ -309,7 +309,7 @@ export default function IMSLPPanel({ clientId, colorMode, user, onImportSuccess,
                   href={importError.fallbackUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginTop: 8, fontSize: 11, fontWeight: 600, color: '#818cf8', textDecoration: 'none' }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginTop: 8, fontSize: 11, fontWeight: 600, color: 'var(--color-indigo-400)', textDecoration: 'none' }}
                 >
                   {t('Open file page on IMSLP to download manually')}
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" style={{ width: 10, height: 10 }}>
@@ -326,7 +326,7 @@ export default function IMSLPPanel({ clientId, colorMode, user, onImportSuccess,
             style={{
               padding: '10px 0', fontSize: 13, fontWeight: 600, borderRadius: 'var(--r-md)',
               border: 'none', cursor: (!importUrl.trim() || !confirmed || importing) ? 'not-allowed' : 'pointer',
-              background: 'rgba(99,102,241,0.18)', color: '#818cf8',
+              background: 'rgba(var(--accent-rgb),0.18)', color: 'var(--color-indigo-400)',
               opacity: (!importUrl.trim() || !confirmed || importing) ? 0.45 : 1,
               transition: 'opacity 0.15s',
             }}

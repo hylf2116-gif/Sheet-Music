@@ -82,7 +82,7 @@ export default function ScoreLibrary({ rooms, onRoomsChange, onOpen, onClose, on
     <div className="fixed inset-0 z-50 flex" role="dialog" aria-label={t('My Scores')}>
       <div className="flex-1 bg-black/50 backdrop-blur-sm" onClick={onClose} />
       <div className="unino-modal w-full max-w-lg flex flex-col shadow-2xl overflow-hidden"
-        style={{ animation: 'slideInRight 0.2s ease', backgroundColor: 'var(--panel-bg)', borderLeft: '1px solid var(--panel-border)' }}>
+        style={{ animation: 'slideInRight 0.45s var(--cp-ease)', backgroundColor: 'var(--panel-bg)', borderLeft: '1px solid var(--panel-border)' }}>
         <div className="flex items-center justify-between px-5 py-4 shrink-0" style={{ borderBottom: '1px solid var(--divider)' }}>
           <div>
             <h2 className="text-base font-semibold" style={{ color: 'var(--t)' }}>{t('My Scores')}</h2>
@@ -107,7 +107,7 @@ export default function ScoreLibrary({ rooms, onRoomsChange, onOpen, onClose, on
               <span className="text-xs" style={{ color: 'var(--t3)' }}>{t('Showing')}</span>
               <button onClick={() => setOnlyStudent(undefined)}
                 className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full"
-                style={{ background: 'rgba(99,102,241,0.12)', color: 'var(--color-indigo-500)' }}>
+                style={{ background: 'rgba(var(--accent-rgb),0.12)', color: 'var(--color-indigo-500)' }}>
                 {onlyStudent || t('No student yet')} <Glyph name="close" size={11} />
               </button>
             </div>
@@ -152,7 +152,7 @@ export default function ScoreLibrary({ rooms, onRoomsChange, onOpen, onClose, on
                   <div key={r.roomId} className="flex items-center gap-3 px-3.5 py-3 unino-session-row" style={{ borderRadius: 'var(--r-lg)' }}>
                     <button type="button" onClick={() => onOpen(r.roomId)} className="flex-1 min-w-0 flex items-center gap-3 text-left">
                       <div className="w-9 h-9 flex items-center justify-center shrink-0"
-                        style={{ borderRadius: 'var(--r-sm)', background: 'var(--accent-bg)', border: '1px solid rgba(94,92,230,0.2)' }}>
+                        style={{ borderRadius: 'var(--r-sm)', background: 'var(--accent-bg)', border: '1px solid rgba(var(--accent-rgb),0.2)' }}>
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round"
                           className="w-4 h-4" style={{ color: 'var(--accent-fg)' }}>
                           <path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" />

@@ -97,7 +97,7 @@ export default function ThumbnailPanel({
         <div className="flex items-center gap-1.5">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}
             strokeLinecap="round" strokeLinejoin="round"
-            style={{ width: 14, height: 14, color: '#818cf8', flexShrink: 0 }}>
+            style={{ width: 14, height: 14, color: 'var(--color-indigo-400)', flexShrink: 0 }}>
             <rect x="3" y="3" width="7" height="7" rx="1" />
             <rect x="14" y="3" width="7" height="7" rx="1" />
             <rect x="3" y="14" width="7" height="7" rx="1" />
@@ -201,7 +201,7 @@ export default function ThumbnailPanel({
               {/* Page label */}
               <div
                 className="px-1.5 py-0.5"
-                style={{ fontSize: 10, fontWeight: 500, color: isActive ? '#818cf8' : 'var(--t4)' }}
+                style={{ fontSize: 10, fontWeight: 500, color: isActive ? 'var(--color-indigo-400)' : 'var(--t4)' }}
               >
                 {i + 1}
               </div>

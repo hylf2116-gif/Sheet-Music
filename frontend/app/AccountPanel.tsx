@@ -163,7 +163,7 @@ function SessionsTab({
         <div key={s.id}
           className="flex items-center gap-3 bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.06] rounded-2xl px-4 py-3 transition-colors group">
           <div className="w-8 h-8 flex items-center justify-center shrink-0"
-            style={{ borderRadius: 'var(--r-sm)', background: 'var(--accent-bg)', border: '1px solid rgba(94,92,230,0.2)' }}>
+            style={{ borderRadius: 'var(--r-sm)', background: 'var(--accent-bg)', border: '1px solid rgba(var(--accent-rgb),0.2)' }}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round"
               className="w-3.5 h-3.5" style={{ color: 'var(--accent-fg)' }}>
               <path d="M9 18V5l12-2v13"/>
@@ -365,7 +365,7 @@ export default function AccountPanel({
       {/* Panel */}
       <div ref={panelRef}
         className="unino-modal w-full max-w-sm flex flex-col shadow-2xl overflow-hidden"
-        style={{ animation: 'slideInRight 0.2s ease', backgroundColor: 'var(--panel-bg)', borderLeft: '1px solid var(--panel-border)' }}>
+        style={{ animation: 'slideInRight 0.45s var(--cp-ease)', backgroundColor: 'var(--panel-bg)', borderLeft: '1px solid var(--panel-border)' }}>
 
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/[0.06] shrink-0">

@@ -22,9 +22,9 @@ function nibOffsets(length: number) {
 const WIDE = nibOffsets(7);
 const NARROW = nibOffsets(3.5);
 
-export function LogoMark({ size = 28 }: { size?: number }) {
+export function LogoMark({ size = 28, draw = false }: { size?: number; /** the line writes itself when it appears */ draw?: boolean }) {
   const id = useId().replace(/:/g, '');
-  const small = size < 40;
+  const small = size < 40 || draw;
   const stroke = { fill: 'none', stroke: GOLD, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
   return (
     <svg width={size} height={size} viewBox="0 0 96 96" aria-hidden style={{ display: 'block', flexShrink: 0 }}>
@@ -32,7 +32,7 @@ export function LogoMark({ size = 28 }: { size?: number }) {
       <g clipPath={`url(#c${id})`}>
         <rect width="96" height="96" fill={BG} />
         {small ? (
-          <path d={LOGO_PATH} strokeWidth={8} {...stroke} />
+          <path d={LOGO_PATH} strokeWidth={8} {...stroke} pathLength={draw ? 1 : undefined} className={draw ? 'mo-logo' : undefined} />
         ) : (
           <>
             <g opacity={0.55}>

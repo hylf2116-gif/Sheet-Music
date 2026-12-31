@@ -79,9 +79,9 @@ export default function ColorModePicker({ value, onChange, compact = false }: {
               className="flex flex-col items-center justify-start gap-1.5 rounded-xl transition-all"
               style={{
                 padding: compact ? '6px 2px' : '10px 4px 8px',
-                background: active ? 'rgba(99,102,241,0.10)' : 'transparent',
+                background: active ? 'rgba(var(--accent-rgb),0.10)' : 'transparent',
                 border: `1.5px solid ${active ? 'var(--color-indigo-500)' : 'var(--border)'}`,
-                boxShadow: active ? '0 0 0 3px rgba(99,102,241,0.12)' : 'none',
+                boxShadow: active ? '0 0 0 3px rgba(var(--accent-rgb),0.12)' : 'none',
               }}>
               {!compact && <Preview mode={o.value} active={active} />}
               <span className={`${compact ? 'text-[11px]' : 'text-xs'} font-semibold leading-tight text-center`}

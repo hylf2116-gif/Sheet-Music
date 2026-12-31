@@ -163,7 +163,7 @@ export default function PitchTrace({ pitchReading, a4Ref, remotePitches, shareEn
       if (!canvasRef.current || minimized) return;
       const a4 = a4Ref$.current;
 
-      const myColor = '#818cf8';
+      const myColor = '#7fa3d6';
       const traces: { color: string; points: TracePoint[] }[] = [
         { color: myColor, points: myTraceRef.current },
         ...Object.entries(remoteTracesRef.current).map(([id, pts]) => ({
@@ -213,7 +213,7 @@ export default function PitchTrace({ pitchReading, a4Ref, remotePitches, shareEn
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 13px', borderBottom: '1px solid var(--float-border)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="#818cf8" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" style={{ width: 14, height: 14 }}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="#7fa3d6" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" style={{ width: 14, height: 14 }}>
             <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
           </svg>
           <span style={{ fontSize: 12, fontWeight: 600, color: '#e2e8f0' }}>{t('Live Pitch')}</span>
@@ -243,7 +243,7 @@ export default function PitchTrace({ pitchReading, a4Ref, remotePitches, shareEn
         <>
           {/* Own pitch display */}
           <div style={{ padding: '12px 14px 8px', display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{ width: 8, height: 8, borderRadius: 4, background: '#818cf8', flexShrink: 0, boxShadow: active ? '0 0 8px #818cf8' : 'none', transition: 'box-shadow 0.2s' }} />
+            <div style={{ width: 8, height: 8, borderRadius: 4, background: '#7fa3d6', flexShrink: 0, boxShadow: active ? '0 0 8px #7fa3d6' : 'none', transition: 'box-shadow 0.2s' }} />
             <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', minWidth: 32 }}>{myName.split(' ')[0]}</span>
             <span style={{ fontSize: 22, fontWeight: 700, color: active ? '#f8fafc' : 'rgba(255,255,255,0.2)', minWidth: 44, fontFamily: 'monospace', transition: 'color 0.1s' }}>{noteLabel}</span>
             <span style={{ fontSize: 13, fontWeight: 600, color: cColor, fontFamily: 'monospace', minWidth: 40, transition: 'color 0.1s' }}>
@@ -285,7 +285,7 @@ export default function PitchTrace({ pitchReading, a4Ref, remotePitches, shareEn
                 onClick={() => onShareChange(!shareEnabled)}
                 style={{
                   width: 32, height: 18, borderRadius: 9, position: 'relative', transition: 'background 0.2s', flexShrink: 0,
-                  background: shareEnabled ? '#818cf8' : 'rgba(255,255,255,0.12)',
+                  background: shareEnabled ? '#7fa3d6' : 'rgba(255,255,255,0.12)',
                 }}
               >
                 <div style={{

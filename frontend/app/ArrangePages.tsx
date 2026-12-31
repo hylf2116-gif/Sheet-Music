@@ -159,7 +159,7 @@ export default function ArrangePages({ pdfUrl, scoreName, numPages, playOrder, o
                       onDragOver={e => e.preventDefault()}
                       onDrop={() => { if (dragKey) move(dragKey, idx); setDragKey(null); }}
                       className="flex flex-col items-center gap-1 p-2 rounded-xl"
-                      style={{ background: dragKey === it.key ? 'rgba(99,102,241,0.12)' : 'var(--surface)', border: '1px solid var(--border)', cursor: 'grab' }}>
+                      style={{ background: dragKey === it.key ? 'rgba(var(--accent-rgb),0.12)' : 'var(--surface)', border: '1px solid var(--border)', cursor: 'grab' }}>
                       <div className="relative bg-white rounded shadow-sm flex items-center justify-center" style={{ width: THUMB_W, minHeight: THUMB_W * 1.3 }}>
                         {thumbs[it.key]
                           // eslint-disable-next-line @next/next/no-img-element -- local data URL thumbnail
@@ -256,7 +256,7 @@ function PlayOrderTab({ numPages, playOrder, onSet, t }: {
       {parsed.order && (
         <div className="flex flex-wrap gap-1.5">
           {parsed.order.map((p, i) => (
-            <span key={i} className="text-xs font-semibold px-2 py-1 rounded-md" style={{ background: 'rgba(99,102,241,0.12)', color: 'var(--color-indigo-500)' }}>{p + 1}</span>
+            <span key={i} className="text-xs font-semibold px-2 py-1 rounded-md" style={{ background: 'rgba(var(--accent-rgb),0.12)', color: 'var(--color-indigo-500)' }}>{p + 1}</span>
           ))}
         </div>
       )}

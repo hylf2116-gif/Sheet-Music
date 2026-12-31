@@ -125,7 +125,7 @@ export default function LessonSummary({ annotations, omrPages, scoreName, onClos
     <div className="fixed inset-0 z-[60] flex" role="dialog" aria-label={t('Lesson summary')}>
       <div className="flex-1 bg-black/50 backdrop-blur-sm" onClick={onClose} />
       <div className="unino-modal w-full max-w-lg flex flex-col shadow-2xl overflow-hidden"
-        style={{ animation: 'slideInRight 0.2s ease', backgroundColor: 'var(--panel-bg)', borderLeft: '1px solid var(--panel-border)' }}>
+        style={{ animation: 'slideInRight 0.45s var(--cp-ease)', backgroundColor: 'var(--panel-bg)', borderLeft: '1px solid var(--panel-border)' }}>
         <div className="flex items-center justify-between px-5 py-4 shrink-0" style={{ borderBottom: '1px solid var(--divider)' }}>
           <div className="min-w-0">
             <h2 className="text-base font-semibold" style={{ color: 'var(--t)' }}>{t('Lesson summary')}</h2>

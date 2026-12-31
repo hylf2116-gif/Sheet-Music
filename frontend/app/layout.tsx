@@ -20,9 +20,19 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const DESCRIPTION = "打开同一份乐谱，一起标记。";
+
+// An invitation link must not flash the home page while the app loads: globals.css shows a
+// spinner instead as long as <html data-invite> is set (page.tsx removes it).
+const INVITE_SCRIPT = "if(/[?&]room=/.test(location.search))document.documentElement.dataset.invite='1'";
+
 export const metadata: Metadata = {
-  title: "Unino",
-  description: "Real-time sheet music collaboration",
+  // The link preview (chat apps, social sites) needs full addresses
+  metadataBase: new URL("https://uninomusic.com"),
+  title: "Unino · 一起看谱上课",
+  description: DESCRIPTION,
+  openGraph: { type: "website", siteName: "Unino", title: "Unino · 一起看谱上课", description: DESCRIPTION },
+  twitter: { card: "summary_large_image" },
   applicationName: "Unino",
   // iPhone/iPad "Add to Home Screen": open full screen like an app
   appleWebApp: { capable: true, title: "Unino", statusBarStyle: "black-translucent" },
@@ -44,9 +54,10 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} ${fraunces.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col"><LangProvider>{children}</LangProvider></body>
+      <body className="min-h-full flex flex-col"><script dangerouslySetInnerHTML={{ __html: INVITE_SCRIPT }} /><LangProvider>{children}</LangProvider></body>
     </html>
   );
 }

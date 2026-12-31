@@ -46,8 +46,10 @@ export function LangProvider({ children }: { children: React.ReactNode }) {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       // eslint-disable-next-line react-hooks/set-state-in-effect -- load saved language after mount (localStorage is not available during server render)
-      if (saved === 'zh' || saved === 'en') setLangState(saved);
+      if (saved === 'zh' || saved === 'en') { setLangState(saved); return; }
     } catch {}
+    // First visit: follow the device. Choosing a language in Settings always wins afterwards.
+    if (/^zh\b/i.test(navigator.languages?.[0] ?? navigator.language ?? '')) setLangState('zh');
   }, []);
 
   useEffect(() => {

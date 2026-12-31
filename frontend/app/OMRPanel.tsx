@@ -125,7 +125,7 @@ export default function OMRPanel({
 
       <div style={{ fontSize: 12, color: status === 'error' ? '#ef4444' : 'var(--t2)', display: 'flex', alignItems: 'center', gap: 6 }}>
         {status === 'running' && (
-          <span style={{ width: 10, height: 10, borderRadius: 5, border: '2px solid #818cf8', borderTopColor: 'transparent', display: 'inline-block', animation: 'spin 1s linear infinite', flexShrink: 0 }} />
+          <span style={{ width: 10, height: 10, borderRadius: 5, border: '2px solid var(--color-indigo-400)', borderTopColor: 'transparent', display: 'inline-block', animation: 'spin 1s linear infinite', flexShrink: 0 }} />
         )}
         <span>{statusText}</span>
       </div>

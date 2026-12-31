@@ -18,6 +18,7 @@ import { exportAnnotatedPDF, buildSuggestedFilename } from './exportAnnotatedPDF
 import ExportModal from './ExportModal';
 import LayersPopover, { type LayerOwner } from './LayersPopover';
 import NicknameModal from './NicknameModal';
+import { OpeningScreen, ConnectionNotice, BrowserTip, inWeChat, type Opening } from './Arrival';
 import RaisedHandsPanel from './RaisedHandsPanel';
 import { upsertSession, fetchRecentSessions, deleteSession, type RecentSession } from '../lib/sessions';
 import { fetchMyRooms, hasHostToken, deleteRoomForEveryone, loadPinned, savePinned, type LibraryRoom } from '../lib/library';
@@ -42,6 +43,7 @@ import { usePhone, useNarrow } from './useMediaQuery';
 import OMRPanel, { type OmrState, type OmrPrefs, type OmrMeasure, DEFAULT_OMR_PREFS } from './OMRPanel';
 import { useT, type TFunc } from '../lib/i18n';
 import { LogoMark } from './Logo';
+import { DriftingNotes, PenStroke } from './Motion';
 import PlaybackBar from './PlaybackBar';
 import FirstTimeGuide from './FirstTimeGuide';
 import { uid } from '../lib/uid';
@@ -164,7 +166,7 @@ function FBtn({ icon, active, onClick, title, amber, badge, dot }: {
     return (
       <div style={{ position: 'relative' }}>
         <button onClick={onClick} title={title} aria-label={title} aria-pressed={active}
-          className="cp-btn w-10 h-10" style={active && amber ? { color: '#b45309', boxShadow: 'inset 0 0 0 1.2px #d97706' } : undefined}>
+          className="cp-btn w-10 h-10" style={active && amber ? { color: 'var(--cp-live)', boxShadow: 'inset 0 0 0 1.2px var(--pop)' } : undefined}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}
             strokeLinecap="round" strokeLinejoin="round" style={{ width: 17, height: 17 }}>
             {FC_ICONS[icon]}
@@ -183,7 +185,7 @@ function FBtn({ icon, active, onClick, title, amber, badge, dot }: {
         {dot && (
           <span style={{
             position: 'absolute', top: 2, right: 2, width: 7, height: 7,
-            background: '#c2410c', borderRadius: 4, border: '1.5px solid var(--cp-glass-strong)',
+            background: 'var(--pop)', borderRadius: 4, border: '1.5px solid var(--cp-glass-strong)',
             pointerEvents: 'none',
           }} />
         )}
@@ -414,6 +416,8 @@ export default function Home() {
   const [accountPanel, setAccountPanel] = useState<PanelTab | null>(null);
   const [theme, setThemeState] = useState<Theme>('auto');
   const [scoreName, setScoreName] = useState('Untitled Score');
+  const [opening, setOpening] = useState<Opening | null>(null); // on the way into a room
+  const [browserTip, setBrowserTip] = useState<'export' | 'mic' | null>(null); // WeChat only
   const [remoteMetronomeState, setRemoteMetronomeState] = useState<MetronomeState | null>(null);
   const [hiddenOwners, setHiddenOwners] = useState<Set<string>>(new Set());
   const [layersOpen, setLayersOpen] = useState(false);
@@ -603,6 +607,11 @@ export default function Home() {
     pitchInstrument,
     pitchA4Ref,
   );
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- answer to an error from the microphone
+    if (pitchError && inWeChat()) setBrowserTip('mic');
+  }, [pitchError]);
 
   // Throttled pitch share: emit at most 20/sec when sharing is on
   const lastPitchEmitRef = useRef(0);
@@ -959,6 +968,7 @@ export default function Home() {
     const params = new URLSearchParams(window.location.search);
     const rid = params.get('room');
     if (rid) joinRoom(rid);
+    requestAnimationFrame(() => { delete document.documentElement.dataset.invite; }); // see layout.tsx
 
     socket.on('load-shapes', (existing: any[]) => {
       const seen = new Set<string>();
@@ -1178,9 +1188,20 @@ export default function Home() {
     const match = rid.match(/room=([a-f0-9-]{36})/);
     const cleanId = match ? match[1] : rid.trim();
     setLoading(true);
+    setOpening({ rid: cleanId, atPage, status: 'loading' });
     try {
-      const res = await fetch(backendUrl(`/room/${cleanId}`));
-      if (!res.ok) { alert(t('Room not found. Check the link or code.')); setLoading(false); return; }
+      // Far from the server a request can get lost: try up to three times before giving up.
+      let res: Response | null = null;
+      for (let i = 0; !res; i++) {
+        try {
+          res = await fetch(backendUrl(`/room/${encodeURIComponent(cleanId)}`), { signal: AbortSignal.timeout(12000) });
+        } catch (err) {
+          if (i >= 2) throw err;
+          setOpening({ rid: cleanId, atPage, status: 'slow' });
+          await new Promise(r => setTimeout(r, 1000 * (i + 1)));
+        }
+      }
+      if (!res.ok) { setOpening({ rid: cleanId, atPage, status: res.status === 404 ? 'missing' : 'failed' }); setLoading(false); return; }
       const data = await res.json();
       const sn = data.scoreName || 'Untitled Score';
       setScoreName(sn);
@@ -1196,7 +1217,8 @@ export default function Home() {
       setPendingRoomId(cleanId);
       setNicknameModalDefault(getNicknameDefault());
       setShowNicknameModal(true);
-    } catch { alert(t('Could not connect to the server.')); }
+      setOpening(null);
+    } catch { setOpening({ rid: cleanId, atPage, status: 'failed' }); }
     setLoading(false);
   }
 
@@ -1423,8 +1445,26 @@ export default function Home() {
     window.history.pushState({}, '', '/');
   }
 
+  // The browser tab, and the card when a room is forwarded inside WeChat, show the score's name.
+  useEffect(() => {
+    if (stage !== 'room' || scoreName === 'Untitled Score') return;
+    const before = document.title, want = `${scoreName} · Unino`;
+    const apply = () => { if (document.title !== want) document.title = want; };
+    apply();
+    const watch = new MutationObserver(apply); // Next.js puts its own title back after an address change
+    watch.observe(document.head, { childList: true, subtree: true, characterData: true });
+    return () => { watch.disconnect(); document.title = before; };
+  }, [stage, scoreName]);
+
+  // Share copies the score's name with the link, so the receiver sees what it is.
   function copyLink() {
     const link = `${window.location.origin}/?room=${roomId}`;
+    copyText(scoreName !== 'Untitled Score' ? `${t('“{name}”', { name: scoreName })} ${link}` : link);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+
+  function copyText(link: string) {
     // navigator.clipboard only exists on secure pages (https / localhost); on an iPad using the
     // home-network address, copy through a hidden text box instead.
     if (navigator.clipboard?.writeText) navigator.clipboard.writeText(link).catch(() => {});
@@ -1435,8 +1475,6 @@ export default function Home() {
       try { document.execCommand('copy'); } catch {}
       ta.remove();
     }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
   }
 
   // ── Undo / redo ─────────────────────────────────────────────────────────
@@ -1723,6 +1761,7 @@ export default function Home() {
 
   async function handleExportPDF() {
     if (!pdfUrl) return;
+    if (inWeChat()) { setBrowserTip('export'); return; } // its browser ignores downloads
     // Always show the modal so user can opt into "only visible layers" when layers are hidden.
     if (hiddenOwners.size > 0) {
       setShowExportModal(true);
@@ -1754,6 +1793,14 @@ export default function Home() {
     }
   }
 
+  if (stage === 'home' && opening) {
+    return (
+      <OpeningScreen opening={opening}
+        onRetry={() => joinRoom(opening.rid, opening.atPage)}
+        onHome={() => { setOpening(null); window.history.replaceState({}, '', '/'); }} />
+    );
+  }
+
   // ── HOME ──────────────────────────────────────────────────────────────────
   if (stage === 'home') {
     const displayName =
@@ -1780,10 +1827,12 @@ export default function Home() {
           {/* ambient glow */}
           <div className="absolute top-[-200px] left-1/2 -translate-x-1/2 w-[700px] h-[400px] rounded-full blur-[100px] pointer-events-none unino-glow" />
 
+          <DriftingNotes />
+
           {/* ── Header ── */}
           <header className="relative z-20 px-10 py-6 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <LogoMark size={30} />
+              <LogoMark size={30} draw />
               <span className="text-lg font-bold tracking-tight">Unino</span>
             </div>
 
@@ -1851,17 +1900,18 @@ export default function Home() {
             {/* Hero — logged out only */}
             {!user && (
               <>
-                <div className="inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-sm mb-8"
+                <div className="mo-rise inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-sm mb-8"
                   style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--t2)' }}>
                   <span className="w-2 h-2 bg-green-400 rounded-full animate-pulse" />
                   {t('Real-time sheet music collaboration')}
                 </div>
-                <h1 className="text-6xl font-bold mb-6 leading-tight">
+                <h1 className="mo-rise relative text-6xl font-bold mb-6 leading-tight" style={{ ['--i' as string]: 1 }}>
                   <span className="unino-hero-gradient bg-gradient-to-b from-white to-gray-500 bg-clip-text text-transparent">
                     {t('Annotate music.')}<br />{t('Together.')}
                   </span>
+                  <PenStroke />
                 </h1>
-                <p className="text-gray-400 text-xl mb-16 max-w-lg">
+                <p className="mo-rise text-gray-400 text-xl mb-16 max-w-lg" style={{ ['--i' as string]: 2 }}>
                   {t('Upload your score, share a link, and annotate in real time — with anyone.')}
                 </p>
               </>
@@ -1869,7 +1919,7 @@ export default function Home() {
 
             {/* Welcome — logged in only */}
             {user && (
-              <div className="mb-10 text-left w-full max-w-2xl">
+              <div className="mo-rise mb-10 text-left w-full max-w-2xl">
                 <h2 className="text-3xl font-bold mb-1.5">
                   {displayName ? t('Welcome back, {name}', { name: displayName }) : t('Welcome back')}
                 </h2>
@@ -1879,7 +1929,7 @@ export default function Home() {
 
             {/* Recent sessions — logged-in only */}
             {user && (
-              <div className="w-full max-w-2xl mb-10 text-left">
+              <div className="mo-rise w-full max-w-2xl mb-10 text-left" style={{ ['--i' as string]: 1 }}>
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-3">
                     <h3 className="text-sm font-semibold text-gray-400 uppercase tracking-widest">{t('Recent')}</h3>
@@ -1919,7 +1969,7 @@ export default function Home() {
                         className="flex-1 min-w-0 flex items-center gap-4 px-5 py-3.5 text-left"
                       >
                         <div className="w-9 h-9 flex items-center justify-center flex-shrink-0"
-                          style={{ borderRadius: 'var(--r-sm)', background: 'var(--accent-bg)', border: '1px solid rgba(94,92,230,0.2)' }}>
+                          style={{ borderRadius: 'var(--r-sm)', background: 'var(--accent-bg)', border: '1px solid rgba(var(--accent-rgb),0.2)' }}>
                           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round"
                             className="w-4 h-4" style={{ color: 'var(--accent-fg)' }}>
                             <path d="M9 18V5l12-2v13"/>
@@ -1951,10 +2001,10 @@ export default function Home() {
 
             {/* Action cards — always shown */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5 w-full max-w-2xl" style={{ maxWidth: 672 }}>
-              <div className="p-8 flex flex-col items-start gap-5 text-left"
-                style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--r-xl)' }}>
-                <div className="w-14 h-14 flex items-center justify-center"
-                  style={{ borderRadius: 'var(--r-lg)', background: 'var(--accent-bg)', border: '1px solid rgba(94,92,230,0.2)' }}>
+              <div className="mo-rise mo-card p-8 flex flex-col items-start gap-5 text-left"
+                style={{ ['--i' as string]: 3, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--r-xl)' }}>
+                <div className="mo-icon w-14 h-14 flex items-center justify-center"
+                  style={{ borderRadius: 'var(--r-lg)', background: 'var(--accent-bg)', border: '1px solid rgba(var(--accent-rgb),0.2)' }}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round"
                     className="w-6 h-6" style={{ color: 'var(--accent-fg)' }}>
                     <path d="M9 18V5l12-2v13"/>
@@ -1973,16 +2023,16 @@ export default function Home() {
                   <input type="file" accept=".pdf" onChange={handleUpload} className="hidden" disabled={loading} />
                 </label>
                 {uploadError && (
-                  <p role="alert" className="text-sm" style={{ color: '#ef4444', marginTop: -8 }}>{t(uploadError)}</p>
+                  <p role="alert" className="mo-shake text-sm" style={{ color: '#ef4444', marginTop: -8 }}>{t(uploadError)}</p>
                 )}
               </div>
 
-              <div className="p-8 flex flex-col items-start gap-5 text-left"
-                style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--r-xl)' }}>
-                <div className="w-14 h-14 flex items-center justify-center"
-                  style={{ borderRadius: 'var(--r-lg)', background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(16,185,129,0.2)' }}>
+              <div className="mo-rise mo-card p-8 flex flex-col items-start gap-5 text-left"
+                style={{ ['--i' as string]: 4, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--r-xl)' }}>
+                <div className="mo-icon w-14 h-14 flex items-center justify-center"
+                  style={{ borderRadius: 'var(--r-lg)', background: 'rgba(232,160,76,0.16)', border: '1px solid rgba(232,160,76,0.35)' }}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round"
-                    className="w-6 h-6" style={{ color: 'rgb(16,185,129)' }}>
+                    className="w-6 h-6" style={{ color: 'var(--cp-live)' }}>
                     <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
                     <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
                   </svg>
@@ -2003,8 +2053,8 @@ export default function Home() {
                   <button
                     onClick={() => joinCode && joinRoom(joinCode)}
                     disabled={loading || !joinCode}
-                    className="w-full py-2.5 text-sm font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors disabled:opacity-40"
-                    style={{ borderRadius: 'var(--r-md)' }}
+                    className="w-full py-2.5 text-sm font-semibold transition-colors disabled:opacity-50"
+                    style={{ borderRadius: 'var(--r-md)', border: '1.5px solid var(--accent-fg)', color: 'var(--accent-fg)', background: 'var(--accent-bg)' }}
                   >
                     {loading ? t('Joining…') : t('Join Session →')}
                   </button>
@@ -2012,7 +2062,7 @@ export default function Home() {
               </div>
             </div>
             {/* IMSLP section — below the main cards */}
-            <div style={{ marginTop: 12, width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+            <div className="mo-rise" style={{ ['--i' as string]: 5, marginTop: 12, width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
               <div style={{ width: '100%', maxWidth: 672 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
                   <div style={{ flex: 1, height: 1, background: 'var(--divider)' }} />
@@ -2329,12 +2379,15 @@ export default function Home() {
         </div>
       )}
 
+      <ConnectionNotice socket={socket} />
+      {browserTip && <BrowserTip reason={browserTip} isHost={isHost} onClose={() => setBrowserTip(null)} />}
+
       {/* Toast notifications */}
       <div className="fixed bottom-6 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 z-50">
         {toasts.map(toast => (
           <div key={toast.id}
             onClick={toast.onClick}
-            className="text-sm px-4 py-2.5 rounded-xl backdrop-blur-sm shadow-lg whitespace-nowrap"
+            className="mo-toast text-sm px-4 py-2.5 rounded-xl backdrop-blur-sm shadow-lg whitespace-nowrap"
             style={{
               background: 'var(--float-bg)', color: '#e2e8f0', border: '1px solid var(--float-border)',
               cursor: toast.onClick ? 'pointer' : 'default',
@@ -2379,6 +2432,7 @@ export default function Home() {
       {showNicknameModal && (
         <NicknameModal
           defaultValue={nicknameModalDefault}
+          scoreName={roomId && !iHostRoom(roomId) && scoreName !== 'Untitled Score' ? scoreName : undefined}
           dismissible={pendingRoomId === null}
           onConfirm={confirmNickname}
           onClose={() => setShowNicknameModal(false)}
