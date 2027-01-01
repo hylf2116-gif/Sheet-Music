@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { cleanScan, cleanScoreOn, isPhotoPage } from '../lib/cleanScan';
+import { cleanScanGently, cleanScoreOn, isPhotoPage } from '../lib/cleanScan';
 import type { SymbolId } from './symbols';
 import { SymbolShape, makeSymbolAnnotation, isSymbolId } from './SymbolPalette';
 import { useT } from '../lib/i18n';
@@ -268,6 +268,38 @@ function ChevronRight() {
   );
 }
 
+/** Carries a drag on after the fingers let go, slowing down like a page on a table. */
+function makeGlide() {
+  let raf = 0;
+  let seen: { x: number; y: number; t: number }[] = [];
+  const stop = () => { cancelAnimationFrame(raf); raf = 0; };
+  return {
+    stop,
+    track(x: number, y: number, fresh = false) {
+      const t = performance.now();
+      seen = fresh ? [] : seen.filter(s => t - s.t < 100);
+      seen.push({ x, y, t });
+    },
+    go(el: HTMLElement) {
+      const now = performance.now(), a = seen[0], b = seen[seen.length - 1];
+      seen = [];
+      if (!a || !b || now - b.t > 80 || b.t - a.t < 15) return;   // the fingers rested before lifting
+      stop();
+      const cap = (v: number) => Math.max(-3.5, Math.min(3.5, v));
+      let vx = cap((b.x - a.x) / (b.t - a.t)), vy = cap((b.y - a.y) / (b.t - a.t));   // pixels per ms
+      let x = el.scrollLeft, y = el.scrollTop, last = now;
+      const step = (t: number) => {
+        const dt = Math.max(0, Math.min(40, t - last)); last = t;
+        x += vx * dt; y += vy * dt;
+        el.scrollLeft = x; el.scrollTop = y;
+        const k = Math.exp(-dt / 320); vx *= k; vy *= k;
+        raf = Math.hypot(vx, vy) > 0.03 ? requestAnimationFrame(step) : 0;
+      };
+      raf = requestAnimationFrame(step);
+    },
+  };
+}
+
 export default function PDFViewer({
   pdfUrl, annotations, activeTool, eraserMode, color, strokeWidth, highlighterOpacity = 0.4,
   isHost, mySocketId, myClientId, remoteLasers,
@@ -300,6 +332,8 @@ export default function PDFViewer({
   // React state follows a moment later (controls, sharp re-render, saved per device).
   const [zoom, setZoomState] = useState(1);
   const zoomRef = useRef(1);
+  const pagesRef = useRef<HTMLDivElement>(null);
+  const glideRef = useRef(makeGlide());   // the score keeps gliding a moment after the fingers let go
   const [availW, setAvailW] = useState(0);
   const zoomCommitRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Sharper canvases for the pages in view when zoomed in (or on Retina screens).
@@ -385,6 +419,7 @@ export default function PDFViewer({
   const pencilSeenRef = useRef(false);
   const panTouchesRef = useRef(new Map<number, { x: number; y: number }>());
   const panningRef = useRef(false);
+  const twoRef = useRef(false);   // this drag used two fingers
   const [laserCursor, setLaserCursor] = useState<{ x: number; y: number; page: number } | null>(null);
 
   // ── Drag / resize state ───────────────────────────────────────────────
@@ -469,6 +504,9 @@ export default function PDFViewer({
       if (d < best) { best = d; anchor = { i, u: (cx - r.left) / r.width, v: (cy - r.top) / r.height }; }
     });
     zoomRef.current = z;
+    // the end of a pinch: the real layout takes over from the on-screen scaling
+    const pages = pagesRef.current;
+    if (pages) { pages.style.transform = ''; pages.style.willChange = ''; }
     container.style.setProperty('--z', String(z));
     if (anchor) {
       const { i, u, v } = anchor as { i: number; u: number; v: number };
@@ -512,6 +550,7 @@ export default function PDFViewer({
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
+    const glide = glideRef.current;
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
@@ -526,21 +565,58 @@ export default function PDFViewer({
       const g = e as unknown as { scale: number; clientX: number; clientY: number };
       zoomAtRef.current(gestureStart * g.scale, g.clientX, g.clientY);
     };
-    let pinch: { d0: number; z0: number } | null = null;
-    const dist = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    // Two fingers: moving them together drags the score (scrolling only, nothing is laid out again);
+    // spreading them zooms. While zooming the pages are only scaled on screen, and laid out once
+    // at the end. Both follow the screen's own frames, so a slow phone never falls behind.
+    let two: { d0: number; x0: number; y0: number; x: number; y: number; d: number; z0: number; left: number; top: number; zooming: boolean; box: DOMRect | null } | null = null;
+    let frame = 0;
+    const clampZ = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
+    const read = (t: TouchList) => ({
+      d: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1,
+      x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2,
+    });
+    const paint = () => {
+      frame = 0;
+      if (!two) return;
+      const pages = pagesRef.current;
+      if (!two.zooming) {
+        el.scrollLeft = two.left + two.x0 - two.x;
+        el.scrollTop = two.top + two.y0 - two.y;
+        glideRef.current.track(el.scrollLeft, el.scrollTop);
+      } else if (pages && two.box) {
+        const k = clampZ(two.z0 * two.d / two.d0) / two.z0;
+        pages.style.transform = `translate(${two.x - two.box.left - (two.x0 - two.box.left) * k}px, ${two.y - two.box.top - (two.y0 - two.box.top) * k}px) scale(${k})`;
+      }
+    };
     const onTouchStart = (e: TouchEvent) => {
-      if (e.touches.length === 2) pinch = { d0: dist(e.touches) || 1, z0: zoomRef.current };
+      glideRef.current.stop();
+      if (e.touches.length !== 2) return;
+      const f = read(e.touches);
+      two = { d0: f.d, x0: f.x, y0: f.y, ...f, z0: zoomRef.current, left: el.scrollLeft, top: el.scrollTop, zooming: false, box: null };
+      glideRef.current.track(el.scrollLeft, el.scrollTop, true);
     };
     const onTouchMove = (e: TouchEvent) => {
-      if (!pinch || e.touches.length !== 2) return;
-      e.preventDefault();
-      const mx = (e.touches[0].clientX + e.touches[1].clientX) / 2;
-      const my = (e.touches[0].clientY + e.touches[1].clientY) / 2;
-      zoomAtRef.current(pinch.z0 * dist(e.touches) / pinch.d0, mx, my);
-      // Keep the midpoint anchored as the fingers move, so pinching also pans.
-      pinch = { d0: dist(e.touches) || 1, z0: zoomRef.current };
+      if (!two || e.touches.length !== 2) return;
+      if (e.cancelable) e.preventDefault();
+      Object.assign(two, read(e.touches));
+      // fingers are never perfectly parallel: only a clear spread is a zoom
+      if (!two.zooming && Math.abs(two.d - two.d0) > Math.max(18, two.d0 * 0.1) && pagesRef.current) {
+        if (frame) { cancelAnimationFrame(frame); paint(); }
+        two.zooming = true;
+        Object.assign(two, { d0: two.d, x0: two.x, y0: two.y });
+        two.box = pagesRef.current.getBoundingClientRect();
+        pagesRef.current.style.transformOrigin = '0 0';
+        pagesRef.current.style.willChange = 'transform';
+      }
+      if (!frame) frame = requestAnimationFrame(paint);
     };
-    const onTouchEnd = (e: TouchEvent) => { if (e.touches.length < 2) pinch = null; };
+    const onTouchEnd = (e: TouchEvent) => {
+      if (!two || e.touches.length >= 2) return;
+      if (frame) { cancelAnimationFrame(frame); paint(); }
+      const done = two; two = null;
+      if (done.zooming) zoomAtRef.current(done.z0 * done.d / done.d0, done.x, done.y);
+      else if (e.touches.length === 0 || e.type === 'touchend') glideRef.current.go(el);
+    };
     el.addEventListener('wheel', onWheel, { passive: false });
     el.addEventListener('gesturestart', onGestureStart as EventListener, { passive: false } as AddEventListenerOptions);
     el.addEventListener('gesturechange', onGestureChange as EventListener, { passive: false } as AddEventListenerOptions);
@@ -556,6 +632,7 @@ export default function PDFViewer({
       el.removeEventListener('touchmove', onTouchMove);
       el.removeEventListener('touchend', onTouchEnd);
       el.removeEventListener('touchcancel', onTouchEnd);
+      cancelAnimationFrame(frame); glide.stop();
     };
   }, [pageMetas.length]);
 
@@ -575,6 +652,7 @@ export default function PDFViewer({
   // density (capped), shortly after zooming or scrolling stops. Pages out of view drop back to the
   // normal render to save memory.
   const hiRenderRef = useRef(0);
+  const movedAtRef = useRef(0);   // when the score last moved
   useEffect(() => {
     const doc = pdfDocRef.current;
     if (!doc || !pageMetas.length || !availW) return;
@@ -588,10 +666,14 @@ export default function PDFViewer({
       for (const i of want) {
         const meta = pageMetas[i];
         const shown = Math.min(meta.width, availW) * zoom;
-        const scale = Math.min(1.5 * (shown * dpr) / meta.width, 1.5 * 4096 / meta.width, 1.5 * 4096 / meta.height);
+        // Phones hold less: an iPhone shows nothing at all for a picture over about 16 million pixels
+        const most = window.matchMedia('(pointer: coarse)').matches ? 9e6 : 36e6;
+        const scale = Math.min(1.5 * (shown * dpr) / meta.width, 1.5 * 4096 / meta.width, 1.5 * 4096 / meta.height, 1.5 * Math.sqrt(most / (meta.width * meta.height)));
         if (scale <= 1.5 * 1.08) continue; // the normal render is sharp enough
         const have = hiCanvases[i];
         if (have && Math.abs(have.width / meta.width * 1.5 - scale) / scale < 0.15) { next[i] = have; continue; }
+        // drawing a sharp page takes a moment: never in the middle of a drag
+        while (performance.now() - movedAtRef.current < 300) { await new Promise(r => setTimeout(r, 120)); if (hiRenderRef.current !== session) return; }
         try {
           const pg = await doc.getPage(i + 1);
           if (hiRenderRef.current !== session) return;
@@ -600,7 +682,8 @@ export default function PDFViewer({
           c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
           await pg.render({ canvas: c, canvasContext: c.getContext('2d')!, viewport: vp }).promise;
           if (hiRenderRef.current !== session) return;
-          if (cleanScoreOn()) cleanScan(c);
+          if (cleanScoreOn()) await cleanScanGently(c);
+          if (hiRenderRef.current !== session) return;
           next[i] = c;
         } catch {}
       }
@@ -665,7 +748,7 @@ export default function PDFViewer({
         const c = document.createElement('canvas');
         c.width = vp.width; c.height = vp.height;
         await pg.render({ canvasContext: c.getContext('2d')!, viewport: vp }).promise;
-        if (cleanScoreOn()) cleanScan(c);
+        if (cleanScoreOn()) await cleanScanGently(c);
         if (renderSessionRef.current === session) {
           setPageCanvases(prev => { const n = [...prev]; n[idx] = c; return n; });
         }
@@ -729,7 +812,7 @@ export default function PDFViewer({
     if (!container || !svg) return;
     const sRect = svg.getBoundingClientRect();
     const cRect = container.getBoundingClientRect();
-    const top = container.scrollTop + (sRect.top - cRect.top) + measureJump.y * sRect.height - 120;
+    const top = container.scrollTop + (sRect.top - cRect.top) + measureJump.y * sRect.height - Math.max(120, parseFloat(getComputedStyle(container).paddingTop) + 12);
     startProgrammaticScroll();
     container.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
     // Keep the page counter in sync (fromScroll=true so it does not re-scroll to the page top).
@@ -824,11 +907,14 @@ export default function PDFViewer({
     if (!container) return;
     // wheel / touchmove only fire for the user's own input, never for programmatic scrolls.
     const notify = () => onUserScrollRef.current?.();
+    const moved = () => { movedAtRef.current = performance.now(); };
+    container.addEventListener('scroll', moved, { passive: true });
     container.addEventListener('wheel', notify, { passive: true });
     container.addEventListener('touchmove', notify, { passive: true });
     return () => {
       container.removeEventListener('wheel', notify);
       container.removeEventListener('touchmove', notify);
+      container.removeEventListener('scroll', moved);
     };
   }, [pageMetas.length]);
 
@@ -1140,8 +1226,9 @@ export default function PDFViewer({
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (!panningRef.current) return false;
     const n = touches.size;
-    if (n >= 2) return true; // two fingers: the pinch-zoom handler moves and zooms the score
-    containerRef.current?.scrollBy(prev.x - e.clientX, prev.y - e.clientY);
+    if (n >= 2) { twoRef.current = true; return true; } // two fingers: the pinch-zoom handler moves and zooms the score
+    const box = containerRef.current;
+    if (box) { box.scrollBy(prev.x - e.clientX, prev.y - e.clientY); glideRef.current.track(box.scrollLeft, box.scrollTop); }
     onUserScroll?.();
     return true;
   }
@@ -1150,7 +1237,12 @@ export default function PDFViewer({
     const touches = panTouchesRef.current;
     if (!touches.delete(e.pointerId)) return false;
     const wasPanning = panningRef.current;
-    if (touches.size === 0) panningRef.current = false;
+    if (touches.size === 0) {
+      // one finger dragging while an Apple Pencil draws (two fingers glide in the touch handler)
+      if (panningRef.current && !twoRef.current && containerRef.current) glideRef.current.go(containerRef.current);
+      panningRef.current = false;
+      twoRef.current = false;
+    }
     if (wasPanning) { try { (e.currentTarget as SVGSVGElement).releasePointerCapture(e.pointerId); } catch {} }
     return wasPanning;
   }
@@ -1499,10 +1591,12 @@ export default function PDFViewer({
   }
 
   return (
-    <div ref={containerRef} className="overflow-auto h-full bg-[var(--room-bg)] py-4 sm:py-8 px-2 sm:px-4"
+    <div ref={containerRef} className="score-scroll overflow-auto h-full bg-[var(--room-bg)] px-2 sm:px-4"
       style={{ ['--z' as string]: zoom, touchAction: 'pan-x pan-y' } as React.CSSProperties}>
       {/* Pages: wider than the screen when zoomed in, and still centered when smaller */}
-      <div className="flex flex-col items-center gap-4 sm:gap-8" style={{ width: 'max-content', minWidth: '100%' }}>
+      {/* the outer box keeps its size while a pinch scales the inner one, so the scroll position holds */}
+      <div style={{ width: 'max-content', minWidth: '100%' }}>
+      <div ref={pagesRef} className="flex flex-col items-center gap-4 sm:gap-8">
       {pageMetas.map((meta, pageIndex) => {
         const asp = meta.height / meta.width;
         // Handle radius in normalized x-axis units; ry corrects for aspect ratio.
@@ -1853,6 +1947,7 @@ export default function PDFViewer({
         );
       })}
 
+      </div>
       </div>
 
       {/* Floating bar: page arrows and score zoom */}

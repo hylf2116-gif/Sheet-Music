@@ -870,6 +870,12 @@ export default function Home() {
   const myMarksRef = useRef(0);
   useEffect(() => { myMarksRef.current = annotations.filter(a => a.ownerId === myClientId).length; });
   const drawStartRef = useRef<number | null>(null);
+  // On a phone a lesson starts with the arrow, so one finger moves the score; tap the pen to write.
+  // (The tutorial's first step is drawing, so there the pen is ready.)
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the screen size is only known in the browser
+    if (stage === 'room' && window.innerWidth < 768) setActiveTool(tutorial === 'room' ? 'pen' : 'select');
+  }, [stage]); // eslint-disable-line react-hooks/exhaustive-deps
   const homeTutorialSteps: TourStep[] = [
     { title: t('Welcome to Unino'), body: t('In about a minute we’ll walk through a lesson together on a practice score: draw, write, share with a student, turn pages.') },
     { target: 'upload', title: t('Lessons start with a score'), hideBack: false,

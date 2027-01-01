@@ -149,6 +149,7 @@ export class ScorePlayer {
   mutedParts = new Set<number>();          // accompaniment: the student's part is silent
   partSounds: Record<number, Sound> = {};  // a sound chosen for one part (else: by its name / clef)
   partVolume: Record<number, number> = {}; // 0..1.5 per part (1 = as written)
+  handVolume: Record<number, [number, number]> = {}; // piano: right and left hand, 0..1.5
   private sounding: { part: number; from: number; to: number }[] = []; // for the "playing now" lights
   loop: { from: number; to: number } | null = null; // performance seconds; playback repeats this range
   onBar: (bar: number) => void = () => {};
@@ -415,7 +416,7 @@ export class ScorePlayer {
       const n = notes[this.nextIndex];
       const at = this.startTime + (n.t - this.startT) / sp;
       if (at > horizon) break;
-      if (at >= ctx.currentTime - 0.02 && !this.mutedParts.has(n.part) && (this.partVolume[n.part] ?? 1) > 0) {
+      if (at >= ctx.currentTime - 0.02 && !this.mutedParts.has(n.part) && this.volumeOf(n) > 0) {
         const d = Math.max(n.quick ? 0.03 : 0.05, n.dur / sp);
         this.voice(n, at, d);
         this.sounding.push({ part: n.part, from: at, to: at + d });
@@ -423,6 +424,10 @@ export class ScorePlayer {
       this.nextIndex++;
     }
     this.voices = this.voices.filter(v => v.end > ctx.currentTime);
+  }
+
+  private volumeOf(n: PerfNote) {
+    return (this.partVolume[n.part] ?? 1) * (n.hand != null ? this.handVolume[n.part]?.[n.hand] ?? 1 : 1);
   }
 
   /** Loudness 0..1 → gain. A musical range (pp about 9 dB under ff), never silent or blasting. */
@@ -437,7 +442,7 @@ export class ScorePlayer {
     const set = this.samples.get(sound);
     if (!set || !Object.values(set).some(l => l.length)) { this.synthVoice(n, at, dur, sound); return; }
     const gain = ctx.createGain();
-    const level = ScorePlayer.levelOf(n.vel) * (this.partVolume[n.part] ?? 1);
+    const level = ScorePlayer.levelOf(n.vel) * this.volumeOf(n);
     const nodes: AudioScheduledSourceNode[] = [];
     let end: number;
 
@@ -489,8 +494,17 @@ export class ScorePlayer {
       const bufDur = best.buf.duration / rate;           // real seconds of recording
       const xf = 0.25, startOff = best.off + 0.8;        // crossfade, where the steady part begins (buffer s)
       gain.gain.setValueAtTime(0.0001, at);
-      gain.gain.linearRampToValueAtTime(level * best.norm, at + attack);
-      gain.gain.setValueAtTime(level * best.norm, at + Math.max(attack, dur - 0.02));
+      const full = level * best.norm;
+      if (!n.quick && dur > 0.7) {
+        // a held note lives: it opens up, then eases off
+        const wide = Math.min(1, (dur - 0.7) / 1.3) * 0.16;
+        gain.gain.linearRampToValueAtTime(full * (1 - wide / 2), at + attack);
+        gain.gain.linearRampToValueAtTime(full * (1 + wide / 2), at + dur * 0.45);
+        gain.gain.linearRampToValueAtTime(full * (1 - wide), at + dur - 0.02);
+      } else {
+        gain.gain.linearRampToValueAtTime(full, at + attack);
+        gain.gain.setValueAtTime(full, at + Math.max(attack, dur - 0.02));
+      }
       gain.gain.setTargetAtTime(0, at + dur, flick ? 0.014 : 0.08);
       let t = at, offset = best.off + (n.quick && n.legato ? Math.min(0.3, best.buf.duration / 4) : 0);
       for (let k = 0; t < end && k < 40; k++) {

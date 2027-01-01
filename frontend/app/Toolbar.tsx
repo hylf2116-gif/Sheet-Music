@@ -275,6 +275,13 @@ export default function Toolbar(p: ToolbarProps) {
   const dockRef = useRef<HTMLDivElement>(null);
   const [pillAt, setPillAt] = useState<{ x: number; y: number } | null>(null);
   const [optsOpen, setOptsOpen] = useState(false);
+  // Touching the score puts the options away, and that same touch already draws or drags
+  useEffect(() => {
+    if (!optsOpen) return;
+    const away = (e: PointerEvent) => { if ((e.target as HTMLElement | null)?.closest?.('.score-scroll')) setOptsOpen(false); };
+    document.addEventListener('pointerdown', away, true);
+    return () => document.removeEventListener('pointerdown', away, true);
+  }, [optsOpen]);
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [optsTop, setOptsTop] = useState(120);
   useLayoutEffect(() => {
@@ -330,7 +337,7 @@ export default function Toolbar(p: ToolbarProps) {
     );
   }
 
-  function ColorRow() {
+  function colorRow() {
     const dotSize = p.compact ? 26 : rowTop ? 18 : 17;
     // Color by person: one color for all my marks.
     if (p.personColor) {
@@ -387,7 +394,7 @@ export default function Toolbar(p: ToolbarProps) {
   function keepFocus(e: React.MouseEvent) { e.preventDefault(); }
 
   // Arrow: one head (→) or both (↔)
-  function ArrowRow() {
+  function arrowRow() {
     return (
       <div className={`flex items-center gap-0.5 ${!rowTop ? 'px-2 pb-1' : 'shrink-0'}`}>
         {(['end', 'both'] as const).map(s => (
@@ -405,7 +412,7 @@ export default function Toolbar(p: ToolbarProps) {
   }
 
   // Text: bold, italic, size and font. Applies to new text and to a selected text.
-  function TextStyleRow() {
+  function textStyleRow() {
     const s = p.textStyle;
     const set = (patch: Partial<TextStyle>) => p.setTextStyle({ ...s, ...patch });
     const btn = (on: boolean) => `rounded-lg flex items-center justify-center transition-colors shrink-0 ${p.compact ? 'w-10 h-10' : 'w-7 h-7'} ${
@@ -457,7 +464,7 @@ export default function Toolbar(p: ToolbarProps) {
   }
 
   // Templates: ready-made teaching marks. Pick one, then click the score to place it.
-  function TemplateRow() {
+  function templateRow() {
     // Top bar: one button with the chosen template that opens the full list (12 don't fit in a row).
     if (rowTop) {
       const cur = TEMPLATES.find(tp => tp.id === p.activeTemplate) ?? TEMPLATES[0];
@@ -504,7 +511,7 @@ export default function Toolbar(p: ToolbarProps) {
     );
   }
 
-  function StrokeRow() {
+  function strokeRow() {
     const isHl = p.activeTool === 'highlight';
     const sizes = isHl ? HIGHLIGHTER_SIZES : STROKE_SIZES;
     return (
@@ -524,16 +531,25 @@ export default function Toolbar(p: ToolbarProps) {
     );
   }
 
-  // Highlighter opacity slider (10%–90%).
-  function OpacityRow() {
+  // Highlighter opacity, 5%–100%. Like the other rows and contextPanel, a plain render function and not a
+  // component: as components they were rebuilt at every change, which let go of the slider mid-drag.
+  function opacityRow() {
+    const now = Math.round(p.highlighterOpacity * 100);
     return (
-      <div className={`flex items-center gap-1.5 shrink-0 ${!rowTop ? 'px-2 pb-1.5' : ''}`} title={t('Highlighter opacity')}>
+      <div className={`flex items-center gap-1.5 shrink-0 ${!rowTop ? 'flex-wrap px-2 pb-1.5' : ''}`} title={t('Highlighter opacity')}>
         <span className="text-[10px] text-gray-500 select-none">{t('Opacity')}</span>
-        <input type="range" min={10} max={90} step={5} aria-label={t('Highlighter opacity')}
-          value={Math.round(p.highlighterOpacity * 100)}
+        <input type="range" min={5} max={100} step={1} aria-label={t('Highlighter opacity')} value={now}
           onChange={e => p.setHighlighterOpacity(Number(e.target.value) / 100)}
-          className={rowTop ? 'w-20' : 'flex-1 min-w-0'} style={{ accentColor: 'var(--cp-ink)' }} />
-        <span className="text-[10px] text-gray-500 w-7 text-right tabular-nums select-none">{Math.round(p.highlighterOpacity * 100)}%</span>
+          className={rowTop ? 'w-28 h-7' : 'flex-1 min-w-0 h-7'} style={{ accentColor: 'var(--cp-ink)', touchAction: 'none' }} />
+        <span className="text-[10px] text-gray-500 w-8 text-right tabular-nums select-none">{now}%</span>
+        <div className={`flex gap-0.5 ${!rowTop ? 'w-full' : ''}`}>
+          {[20, 40, 60, 80].map(v => (
+            <button key={v} onClick={() => p.setHighlighterOpacity(v / 100)} title={`${v}%`} aria-label={`${t('Highlighter opacity')} ${v}%`} aria-pressed={now === v}
+              className={`rounded-lg flex items-center justify-center ${p.compact ? 'w-9 h-9' : rowTop ? 'w-7 h-7' : 'flex-1 h-7'} ${now === v ? 'bg-black/[0.08]' : 'hover:bg-black/[0.04]'}`}>
+              <span className="w-4 h-4 rounded-[4px]" style={{ backgroundColor: p.color, opacity: v / 100 }} />
+            </button>
+          ))}
+        </div>
       </div>
     );
   }
@@ -586,7 +602,7 @@ export default function Toolbar(p: ToolbarProps) {
   }
 
   // The context panel: color+stroke for draw tools, mode toggle for eraser
-  function ContextPanel() {
+  function contextPanel() {
     if (p.activeTool === 'eraser') {
       return (
         <div className={`flex items-center gap-0.5 ${!rowTop ? 'mx-2 mb-2 rounded-xl overflow-hidden' : ''}`}
@@ -605,25 +621,25 @@ export default function Toolbar(p: ToolbarProps) {
     if (!isDraw) return null;
     if (p.activeTool === 'symbol') {
       return rowTop
-        ? (<><Divider /><ColorRow /><Divider />{symbolRow()}</>)
+        ? (<><Divider />{colorRow()}<Divider />{symbolRow()}</>)
         : (
           <div className="mx-2 mb-2 rounded-xl" style={{ background: 'rgba(0,0,0,0.03)', border: '1px solid rgba(0,0,0,0.05)' }}>
-            <ColorRow />
+            {colorRow()}
             <div className="mx-2 h-px bg-black/[0.05] my-1" />
             {symbolRow()}
           </div>
         );
     }
     // Second row per tool: text style, arrow heads, or the template list instead of stroke sizes.
-    const extra = (p.activeTool === 'text' || styleSelected) ? <TextStyleRow />
-      : p.activeTool === 'template' ? <TemplateRow />
-      : p.activeTool === 'arrow' ? (<><StrokeRow />{rowTop ? <Divider /> : null}<ArrowRow /></>)
-      : (<><StrokeRow />{p.activeTool === 'highlight' && (rowTop ? <><Divider /><OpacityRow /></> : <OpacityRow />)}</>);
+    const extra = (p.activeTool === 'text' || styleSelected) ? textStyleRow()
+      : p.activeTool === 'template' ? templateRow()
+      : p.activeTool === 'arrow' ? (<>{strokeRow()}{rowTop ? <Divider /> : null}{arrowRow()}</>)
+      : (<>{strokeRow()}{p.activeTool === 'highlight' && (rowTop ? <><Divider />{opacityRow()}</> : opacityRow())}</>);
     if (rowTop) {
       return (
         <>
           <Divider />
-          <ColorRow />
+          {colorRow()}
           <Divider />
           {extra}
         </>
@@ -631,7 +647,7 @@ export default function Toolbar(p: ToolbarProps) {
     }
     return (
       <div className="mx-2 mb-2 rounded-xl overflow-hidden" style={{ background: 'rgba(0,0,0,0.03)', border: '1px solid rgba(0,0,0,0.05)' }}>
-        <ColorRow />
+        {colorRow()}
         <div className="mx-2 h-px bg-black/[0.05] my-1" />
         {extra}
       </div>
@@ -759,7 +775,7 @@ export default function Toolbar(p: ToolbarProps) {
         {/* Row 3: options for the current tool */}
         {contextRow && (
           <div className="flex items-center gap-1 px-3 overflow-x-auto no-scrollbar" style={{ height: 48, borderTop: '1px solid rgba(0,0,0,0.04)' }}>
-            <ContextPanel />
+            {contextPanel()}
           </div>
         )}
       </div>
@@ -778,7 +794,7 @@ export default function Toolbar(p: ToolbarProps) {
       setOptsTop(Math.max(70, Math.min(window.innerHeight - 380, r.top - 24)));
       if (p.activeTool === id) { setOptsOpen(o => !o); return; }
       p.setActiveTool(id);
-      setOptsOpen(hasOptions(id));
+      setOptsOpen(hasOptions(id) && !p.compact);   // on a phone it would cover the music: the colour dot opens it
     };
     const showOpts = optsOpen && hasOptions(p.activeTool) && (isDraw || p.activeTool === 'eraser');
     const swatch = p.personColor ?? (p.activeTool === 'eraser' ? '#9ca3af' : p.color);
@@ -890,13 +906,12 @@ export default function Toolbar(p: ToolbarProps) {
         {/* The chosen tool's options, beside the dock */}
         {showOpts && (
           <>
-            <div className="fixed inset-0 z-[44]" onClick={() => setOptsOpen(false)} />
-            <div key={p.activeTool} className={`cp-glass cp-solid cp-pop fixed z-[46] rounded-[20px] pt-3 pb-1 select-none ${p.compact ? 'q-drop' : 'q-left w-[236px]'}`}
+            <div key={p.activeTool} data-tool-options="" className={`cp-glass cp-solid cp-pop fixed z-[46] rounded-[20px] pt-3 pb-1 select-none ${p.compact ? 'q-drop' : 'q-left w-[236px]'}`}
               style={p.compact
                 ? { top: 'calc(118px + env(safe-area-inset-top))', left: 'calc(8px + env(safe-area-inset-left))', right: 'calc(8px + env(safe-area-inset-right))', transformOrigin: 'top center', maxHeight: '55vh', overflowY: 'auto' }
                 : { left: 'calc(72px + env(safe-area-inset-left))', top: optsTop, transformOrigin: 'left center', maxHeight: 'calc(100vh - 100px)', overflowY: 'auto' }}>
               <p className="cp-label px-4 pb-2">{label(p.activeTool)}</p>
-              <ContextPanel />
+              {contextPanel()}
             </div>
           </>
         )}
@@ -927,7 +942,7 @@ export default function Toolbar(p: ToolbarProps) {
               {ANNOTATE_TOOLS.map(t => <ToolBtn key={t.id} id={t.id} label={t.label} />)}
             </div>
 
-            {isAnnotate && <ContextPanel />}
+            {isAnnotate && contextPanel()}
 
             <Divider />
 
@@ -1061,7 +1076,7 @@ export default function Toolbar(p: ToolbarProps) {
             </div>
             {isAnnotate && (
               <div className="mt-1">
-                <ContextPanel />
+                {contextPanel()}
               </div>
             )}
           </div>

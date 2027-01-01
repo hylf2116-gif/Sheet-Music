@@ -127,6 +127,8 @@ export const ZH: Record<string, string> = {
   'Theme': '外观',
   'Auto': '跟随系统',
   'Dark': '深色',
+  'Right hand': '右手',
+  'Left hand': '左手',
   'Light': '浅色',
   'Notifications': '通知',
   'Email reminders': '邮件提醒',

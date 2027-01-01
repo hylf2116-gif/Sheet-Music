@@ -4,6 +4,7 @@
 // Times are at the score's own tempo; playback scales them by the speed the person picks.
 
 import type { ScoreModel, ScoreNote } from './musicxml';
+import { addExpression } from './expression';
 
 export interface PerfNote {
   t: number;        // start, seconds
@@ -14,6 +15,8 @@ export interface PerfNote {
   part: number;
   legato: boolean;  // connected to the previous note of the same part (for slides on bowed sounds)
   end: number;      // where the written note ends, seconds (before articulation shortening)
+  hand?: 0 | 1;     // music on two staves: 0 = right hand, 1 = left hand
+  written?: number; // loudness as written, before the phrasing
   quick?: boolean;  // a note inside an ornament: starts at once and does not ring into the next
 }
 export interface PerfBar { n: number; t: number; dur: number }
@@ -100,6 +103,8 @@ export function buildPerformance(model: ScoreModel, speed = 1): Performance {
 
   const out: PerfNote[] = [];
   const bars: PerfBar[] = [];
+  const beats: number[] = [];
+  const closes = new Set<PerfNote>();   // notes that end a phrase
   let t = 0;
   for (const idx of playOrder(model)) {
     const bar = model.bars[idx];
@@ -131,7 +136,7 @@ export function buildPerformance(model: ScoreModel, speed = 1): Performance {
       vel = Math.min(1, vel);
       const roll = rollAt.get(n.beat * 1000 + (n.part ?? 0));
       if (roll) start += [...roll].sort((a, b) => a - b).indexOf(n.midi) * 0.035;
-      const base = { midi: n.midi, vel, bar: bar.n, part: n.part ?? 0, legato: false };
+      const base = { midi: n.midi, vel, written: n.vel ?? 0.62, bar: bar.n, part: n.part ?? 0, legato: false, ...(n.hand != null ? { hand: n.hand } : {}) };
       const real = len / speed;   // how long the note lasts when it is played
       if (n.trill && real > 0.13) {
         // trill: alternate with the upper note and come to rest on the written one
@@ -162,7 +167,9 @@ export function buildPerformance(model: ScoreModel, speed = 1): Performance {
         for (let k = 0; k < count; k++) out.push({ ...base, t: start + k * each, dur: each * 0.9, vel: vel * (k ? 0.92 : 1), end: start + (k + 1) * each });
         continue;
       }
-      out.push({ ...base, t: start, dur: Math.max(0.04, len * f), end: start + len });
+      const played: PerfNote = { ...base, t: start, dur: Math.max(0.04, len * f), end: start + len };
+      if (n.breath || n.caesura || n.fermata) closes.add(played);
+      out.push(played);
     }
     // grace notes: quick notes just before their main note
     const graceGroups = new Map<number, ScoreNote[]>();
@@ -172,11 +179,12 @@ export function buildPerformance(model: ScoreModel, speed = 1): Performance {
       gs.forEach((g, k) => {
         const each = (g.grace === 'acciaccatura' || gs.length > 1 ? FLICK_NOTE : 0.085) * speed;
         const gt = Math.max(0, main - each * (gs.length - k));
-        out.push({ t: gt, dur: each, midi: g.midi, vel: (g.vel ?? 0.62) * 0.85, bar: bar.n, part: g.part ?? 0, legato: false, end: gt + each, quick: true });
+        out.push({ t: gt, dur: each, midi: g.midi, vel: (g.vel ?? 0.62) * 0.85, bar: bar.n, part: g.part ?? 0, legato: false, end: gt + each, quick: true, ...(g.hand != null ? { hand: g.hand } : {}) });
       });
     }
     const dur = secs(bar.beat, bar.beat + bar.beats) + holds.reduce((s, h) => s + h.extra, 0);
     bars.push({ n: bar.n, t, dur });
+    beats.push(bar.beats);
     t += dur;
   }
 
@@ -201,5 +209,7 @@ export function buildPerformance(model: ScoreModel, speed = 1): Performance {
     if (prev && Math.abs(prev.end - n.t) < 0.03 && prev.midi !== n.midi) n.legato = true;
     lastEnd.set(n.part, { end: n.end, midi: n.midi });
   }
-  return { notes: out, bars, total: t, baseBpm };
+  // a MIDI file already carries a player's own loudness and timing
+  const total = model.performed || !bars.length ? t : addExpression(out, bars, beats, closes);
+  return { notes: out, bars, total, baseBpm };
 }

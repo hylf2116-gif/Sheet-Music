@@ -18,11 +18,12 @@ export const isPhotoPage = (canvas?: HTMLCanvasElement | null) => canvas?.datase
 
 // How bright the paper is around each spot: the brightest value per small square (bigger than any
 // note head), smoothed. Returns null when the light is even (a scan or a digital score).
-function paperMap(lum: Uint8Array, w: number, h: number) {
+function* paperMap(lum: Uint8Array, w: number, h: number) {
   const size = Math.max(4, Math.round(w / 90));
   const cols = Math.ceil(w / size), rows = Math.ceil(h / size);
   let map = new Float32Array(cols * rows);
   for (let y = 0; y < h; y++) {
+    if (y % 64 === 63) yield;
     const r = Math.floor(y / size) * cols;
     for (let x = 0; x < w; x++) {
       const k = r + Math.floor(x / size), v = lum[y * w + x];
@@ -52,6 +53,22 @@ function paperMap(lum: Uint8Array, w: number, h: number) {
 // ink level = dark end. Anything close to paper turns fully transparent (removes yellowing,
 // grey cast, faint dust and bleed-through); real ink gets solid and slightly darker.
 export function cleanScan(canvas: HTMLCanvasElement) {
+  const work = cleaning(canvas);
+  while (!work.next().done);
+}
+
+/** The same, in short pieces with pauses between them, so a phone keeps scrolling smoothly meanwhile. */
+export async function cleanScanGently(canvas: HTMLCanvasElement) {
+  const work = cleaning(canvas);
+  let since = performance.now();
+  while (!work.next().done) {
+    if (performance.now() - since < 8) continue;
+    await new Promise(r => setTimeout(r, 0));
+    since = performance.now();
+  }
+}
+
+function* cleaning(canvas: HTMLCanvasElement): Generator<void, void> {
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx || !canvas.width || !canvas.height) return;
   const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
@@ -60,14 +77,16 @@ export function cleanScan(canvas: HTMLCanvasElement) {
   const lum = new Uint8Array(n);
   const hist = new Uint32Array(256);
   for (let i = 0, j = 0; j < n; i += 4, j++) {
+    if ((j & 0x1ffff) === 0x1ffff) yield;
     const l = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8; // perceived brightness 0–255
     lum[j] = l;
   }
-  const light = paperMap(lum, canvas.width, canvas.height);
+  const light = yield* paperMap(lum, canvas.width, canvas.height);
   if (light) {
     canvas.dataset.photo = '1';
     const { map, size, cols, rows } = light, w = canvas.width;
     for (let j = 0, y = 0; y < canvas.height; y++) {
+      if (y % 32 === 31) yield;
       const fy = Math.max(0, Math.min(rows - 1, (y + 0.5) / size - 0.5)), r0 = Math.floor(fy), r1 = Math.min(rows - 1, r0 + 1), ty = fy - r0;
       for (let x = 0; x < w; x++, j++) {
         const fx = Math.max(0, Math.min(cols - 1, (x + 0.5) / size - 0.5)), c0 = Math.floor(fx), c1 = Math.min(cols - 1, c0 + 1), tx = fx - c0;
@@ -95,6 +114,7 @@ export function cleanScan(canvas: HTMLCanvasElement) {
     lut[v] = Math.round(255 * Math.pow(x, 0.75)); // firmer mid-tones: thin staff lines stay solid
   }
   for (let i = 0, j = 0; j < n; i += 4, j++) {
+    if ((j & 0x1ffff) === 0x1ffff) yield;
     d[i] = 0; d[i + 1] = 0; d[i + 2] = 0; d[i + 3] = lut[lum[j]];
   }
   ctx.putImageData(img, 0, 0);

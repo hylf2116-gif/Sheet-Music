@@ -149,22 +149,25 @@ export default function PlaybackBar({ roomId, ready, version, partial, imported,
   const [muted, setMuted] = useState<number[]>([]);
   const [solo, setSolo] = useState<number | null>(null);
   const [vols, setVols] = useState<Record<number, number>>({});
+  const [handVols, setHandVols] = useState<Record<number, [number, number]>>({});   // piano: right, left
   const [activeParts, setActiveParts] = useState<number[]>([]);
   // Percussion starts muted: there is no drum sound yet, and its lines would play as wrong notes.
   // Start fresh only when the parts change. While a long score is being read, a new version arrives
   // after every page; the teacher's mutes and volumes must survive that.
   const partCount = score?.parts?.length ?? 0;
-  useEffect(() => { setPartSounds({}); setMuted((score?.parts ?? []).flatMap((n, i) => (isPercussion(n) ? [i] : []))); setSolo(null); setVols({}); }, [partCount]); // eslint-disable-line react-hooks/set-state-in-effect
+  useEffect(() => { setPartSounds({}); setMuted((score?.parts ?? []).flatMap((n, i) => (isPercussion(n) ? [i] : []))); setSolo(null); setVols({}); setHandVols({}); }, [partCount]); // eslint-disable-line react-hooks/set-state-in-effect
   useEffect(() => {
     const p = playerRef.current;
     if (!p || !score) return;
     const n = score.parts?.length ?? 1;
     p.mutedParts = new Set(Array.from({ length: n }, (_, i) => i).filter(i => (solo != null ? i !== solo : muted.includes(i))));
     p.partVolume = vols;
+    p.handVolume = handVols;
     const changed = JSON.stringify(p.partSounds) !== JSON.stringify(partSounds);
     p.partSounds = partSounds;
     if (changed && p.playing) void p.play(p.currentTime()); // load the new sound and carry on
-  }, [partSounds, muted, solo, vols, score]);
+  }, [partSounds, muted, solo, vols, handVols, score]);
+  const twoHands = new Set((score?.notes ?? []).filter(n => n.hand === 1).map(n => n.part ?? 0));   // parts written for two hands
   const effectiveSound = (i: number): Sound => partSounds[i] ?? (score ? soundForPart(score, i) : 'piano');
   // ── Loop bars A–B ──
   const [looping, setLooping] = useState(false);
@@ -727,9 +730,22 @@ export default function PlaybackBar({ roomId, ready, version, partial, imported,
                       className="w-8 h-8 rounded-[10px] text-[12px] font-semibold shrink-0 transition-all active:scale-90"
                       style={solo === i ? { background: 'var(--cp-ink)', color: 'var(--cp-paper)' } : { background: 'var(--cp-wash)', color: 'var(--cp-ink-2)' }}>S</button>
                   )}
-                  <input type="range" min={0} max={150} value={Math.round((vols[i] ?? 1) * 100)} aria-label={t('Volume of {part}', { part: name })}
-                    onChange={e => setVols(v => ({ ...v, [i]: Number(e.target.value) / 100 }))}
-                    className="flex-1 min-w-[60px]" style={{ accentColor: 'var(--cp-ink)' }} />
+                  {twoHands.has(i) ? (
+                    <div className="flex flex-1 basis-full sm:basis-0 gap-3 min-w-0">
+                      {([['Right hand', 0], ['Left hand', 1]] as const).map(([label, h]) => (
+                        <label key={h} className="flex items-center gap-1.5 flex-1 min-w-0 text-[12px]" style={{ color: 'var(--cp-ink-2)' }}>
+                          <span className="shrink-0">{t(label)}</span>
+                          <input type="range" min={0} max={150} value={Math.round((handVols[i]?.[h] ?? 1) * 100)}
+                            onChange={e => { const v = Number(e.target.value) / 100; setHandVols(m => { const [r, l] = m[i] ?? [1, 1]; return { ...m, [i]: h ? [r, v] : [v, l] }; }); }}
+                            className="flex-1 min-w-[50px]" style={{ accentColor: 'var(--cp-ink)' }} />
+                        </label>
+                      ))}
+                    </div>
+                  ) : (
+                    <input type="range" min={0} max={150} value={Math.round((vols[i] ?? 1) * 100)} aria-label={t('Volume of {part}', { part: name })}
+                      onChange={e => setVols(v => ({ ...v, [i]: Number(e.target.value) / 100 }))}
+                      className="flex-1 min-w-[60px]" style={{ accentColor: 'var(--cp-ink)' }} />
+                  )}
                 </div>
               ))}
             </div>

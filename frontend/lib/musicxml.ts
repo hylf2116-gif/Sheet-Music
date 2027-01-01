@@ -8,6 +8,7 @@ export interface ScoreNote {
   dur: number;        // length in quarter notes
   midi: number;       // MIDI pitch (60 = middle C)
   bar: number;        // bar number, 1-based and sequential through the score (same as the bar boxes)
+  hand?: 0 | 1;       // music on two staves (piano): 0 = upper staff / right hand, 1 = lower / left
   part?: number;      // which part/instrument (index into ScoreModel.parts)
   vel?: number;       // loudness 0..1 (from dynamics / MIDI velocity)
   staccato?: boolean; staccatissimo?: boolean; accent?: boolean; tenuto?: boolean;
@@ -132,6 +133,8 @@ export function parseMusicXml(xml: string): ScoreModel {
       clef: mainClef(part),
       staves: num(part.querySelector('attributes staves')?.parentElement, 'staves', 1) || 1,
     });
+    const twoStaves = partInfo[partIndex].staves === 2;
+    const handOf = (el: Element): Pick<ScoreNote, 'hand'> => (twoStaves ? { hand: num(el, 'staff', 1) >= 2 ? 1 : 0 } : {});
     let divisions = 1;
     let fifths = 0;       // key signature, for the notes ornaments use
     let beatsPerBar = 4;
@@ -251,7 +254,7 @@ export function parseMusicXml(xml: string): ScoreModel {
           if (graceEl) {
             // grace notes take no written time: they are placed just before the next main note
             if (p) pendingGrace.push({
-              beat: 0, dur: 0, midi, bar: i + 1, part: partIndex, vel,
+              beat: 0, dur: 0, midi, bar: i + 1, part: partIndex, vel, ...handOf(el),
               grace: graceEl.getAttribute('slash') === 'yes' ? 'acciaccatura' : 'appoggiatura',
             });
             continue;
@@ -296,7 +299,7 @@ export function parseMusicXml(xml: string): ScoreModel {
             return 12 * (oct + 1) + STEP[letter] + (forced ?? keyAlter(letter, fifths)) - midi;
           };
           const note: ScoreNote = {
-            beat, dur, midi, bar: i + 1, part: partIndex, vel: noteVel,
+            beat, dur, midi, bar: i + 1, part: partIndex, vel: noteVel, ...handOf(el),
             ...(slur ? { slur } : {}),
             ...(art?.querySelector('strong-accent') ? { strongAccent: true } : {}),
             ...(art?.querySelector('breath-mark') ? { breath: true } : {}),

@@ -391,7 +391,7 @@ html[data-invite] body::after {
 
 /* Room side panels (pages, chat): cards that stand clear of the floating top bar and tools */
 .room-dock { --side-top: calc(72px + env(safe-area-inset-top)); --side-left: calc(76px + env(safe-area-inset-left)); } /* bar on top, tools on the left */
-.room-strip { --side-top: calc(126px + env(safe-area-inset-top)); } /* bar and tools both on top */
+.room-strip { --side-top: calc(126px + env(safe-area-inset-top)); --under: calc(150px + env(safe-area-inset-bottom)); } /* bar and tools both on top */
 .room-side {
   overflow: hidden;
   margin: var(--side-top, 12px) 0 12px var(--side-left, 12px);
@@ -406,7 +406,7 @@ html[data-invite] body::after {
   box-shadow: 0 0 0 1px var(--panel-border), 0 4px 12px -6px rgba(0, 0, 0, 0.35);
   transition: box-shadow .2s, transform .2s;
 }
-.page-thumb-img { isolation: isolate; } .page-thumb-img canvas { mix-blend-mode: multiply; } [data-theme="dark"] .page-thumb-img canvas { mix-blend-mode: screen; } /* the picture takes the paper's colour */
+.page-thumb-img { isolation: isolate; } .page-thumb-img canvas { mix-blend-mode: multiply; } /* the picture takes the paper's colour */
 .page-thumb:hover .page-thumb-img { transform: translateY(-1px); }
 .page-thumb:focus-visible .page-thumb-img { box-shadow: 0 0 0 2px var(--panel-bg), 0 0 0 4px var(--accent); }
 .page-thumb[aria-current] .page-thumb-img { box-shadow: 0 0 0 2px var(--panel-bg), 0 0 0 4px var(--pop); }
@@ -585,22 +585,15 @@ html.ui-idle .q-bottom-extra { opacity: 0; max-width: 0 !important; padding: 0 !
     box-shadow: 0 1px 2px rgba(0,0,0,0.04), 0 12px 40px -12px rgba(0,0,0,0.12);
   }
   .score-paper.is-clean { background: var(--score-paper, #ffffff); }
-  /* soft paper and warm charcoal: easier on the eyes than pure white and black */
+  /* Soft paper instead of pure white. In dark mode the app goes dark but the score stays a light page
+     with black ink, a touch dimmer: teachers found a black score uncomfortable to read. */
   :root { --score-paper: #faf5e9; }
-  [data-theme="dark"] { --score-paper: #302d29; }
+  [data-theme="dark"] { --score-paper: #f0eadd; }
   /* pages still shown as the original picture get the same softening */
   .score-paper:not(.is-clean) canvas { filter: sepia(0.16) brightness(0.98); }
-  [data-theme="dark"] .score-paper:not(.is-clean) canvas { filter: sepia(0.25) brightness(0.78); }
+  [data-theme="dark"] .score-paper:not(.is-clean) canvas { filter: sepia(0.2) brightness(0.93); }
   [data-theme="dark"] .score-paper { box-shadow: 0 0 0 1px rgba(255,255,255,0.05), 0 12px 40px -12px rgba(0,0,0,0.6); }
-  /* dark mode: black ink becomes soft white ink */
-  [data-theme="dark"] .score-ink { filter: invert(1) sepia(0.22) brightness(0.86); }
-  /* photos of a score keep a light paper, a little dimmer at night */
-  [data-theme="dark"] .score-paper.is-photo, .score-photo { --score-paper: #faf5e9; background: #faf5e9; }
-  [data-theme="dark"] .score-paper.is-photo, [data-theme="dark"] .score-photo { --score-paper: #e6dfd0; background: #e6dfd0; }
-  [data-theme="dark"] .is-photo .score-ink { filter: none; }
-  /* Highlighter on the dark clean page: "multiply" would vanish into the dark paper, so it is
-     lightened onto it instead and made a little stronger. */
-  [data-theme="dark"] .score-paper.is-clean:not(.is-photo) .hl-mark { mix-blend-mode: screen !important; stroke-opacity: 0.55; }
+  .score-photo { background: var(--score-paper); }
 }
 
 /* ── Motion ─────────────────────────────────────────────────────────────────
@@ -908,3 +901,16 @@ button:not(:disabled, .cp-btn, .cp-chip):active, label[data-tour]:active { scale
 [data-stage="room"][data-theme="dark"] { --app-bg: #24221f; --sidebar-bg: #2a2825; --modal-bg: #2e2c28; --panel-bg: #2a2825; --t: #ebe6db; --t3: #a09b91; --t4: #6d6961; --cp-glass: rgba(48, 45, 40, 0.78); --cp-glass-strong: rgba(64, 60, 53, 0.93); --room-bg: #24221f; }
 [data-stage="room"][data-theme="light"] { --cp-dock-end: #f8f4ea; } [data-stage="room"][data-theme="dark"] { --cp-dock-end: #3b3832; }
 [data-stage="room"] .cp-glass { -webkit-backdrop-filter: blur(16px) saturate(125%); backdrop-filter: blur(16px) saturate(125%); }
+
+/* The score scrolls behind the glass bars, so its first and last lines need room to come out from under them */
+.score-scroll { padding-top: var(--side-top, 32px); padding-bottom: var(--under, 32px); scroll-padding-top: var(--side-top, 32px); overscroll-behavior: contain; }
+.room-dock { --under: 150px; }
+/* Blurring what moves behind four glass bars is the most expensive thing a phone draws while dragging */
+@media (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
+  [data-stage="room"] .cp-glass { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  [data-stage="room"][data-theme="light"] { --cp-glass: rgba(252, 249, 241, 0.95); }
+  [data-stage="room"][data-theme="dark"] { --cp-glass: rgba(50, 47, 42, 0.96); }
+}
+/* Zooming measures the pages right after resizing them: they must never ease into their new size
+   ("Reduce motion" gives everything a tiny transition, which made the score jump after a zoom) */
+.score-scroll, .score-scroll [data-page-index], .score-paper, .score-paper > * { transition: none !important; }
